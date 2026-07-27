@@ -40,6 +40,21 @@ inline void report_failure(const char* file, int line, const std::string& messag
         }                                                                    \
     } while (0)
 
+// Like CHECK_EQ, but returns from the calling (void-returning) test function
+// on failure instead of continuing. Use this for a size/precondition check
+// that later indexed access depends on: a wrong size only gets logged once
+// instead of being followed by out-of-bounds reads on the next lines.
+#define REQUIRE_EQ(actual, expected)                                         \
+    do {                                                                     \
+        auto actual_value = (actual);                                       \
+        auto expected_value = (expected);                                   \
+        if (!(actual_value == expected_value)) {                            \
+            std::string message = #actual " == " #expected " (required)";   \
+            archjs::testing::report_failure(__FILE__, __LINE__, message);    \
+            return;                                                         \
+        }                                                                    \
+    } while (0)
+
 #define RUN_TEST(fn)                                                         \
     do {                                                                     \
         std::fprintf(stderr, "-- %s --\n", #fn);                            \

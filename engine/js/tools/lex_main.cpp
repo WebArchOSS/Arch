@@ -39,8 +39,15 @@ int main(int argc, char** argv) {
         archjs::Token tok = lexer.next();
 
         std::cout << tok.line << ":" << tok.column << "\t" << archjs::to_string(tok.type);
-        if (tok.type == archjs::TokenType::StringLiteral || tok.type == archjs::TokenType::TemplateLiteral) {
+        if (tok.type == archjs::TokenType::StringLiteral) {
             std::cout << "\t\"" << tok.string_value << "\"";
+        } else if (tok.type == archjs::TokenType::TemplateLiteral) {
+            for (const auto& part : tok.template_parts) {
+                std::cout << (part.is_expression ? "\t${" : "\t\"") << part.text
+                           << (part.is_expression ? "}" : "\"");
+            }
+        } else if (tok.type == archjs::TokenType::RegexLiteral) {
+            std::cout << "\t/" << tok.regex_pattern << "/" << tok.regex_flags;
         } else if (tok.type == archjs::TokenType::NumericLiteral) {
             std::cout << "\t" << tok.numeric_value << (tok.is_big_int ? "n" : "");
         } else if (!tok.lexeme.empty()) {

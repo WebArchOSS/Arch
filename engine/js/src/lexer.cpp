@@ -20,6 +20,15 @@ const std::unordered_set<std::string>& reserved_words() {
     return words;
 }
 
+// Keywords that are themselves complete values: a `/` immediately after one
+// of these is division, not the start of a regex literal.
+const std::unordered_set<std::string>& value_like_keywords() {
+    static const std::unordered_set<std::string> words = {
+        "this", "true", "false", "null", "super",
+    };
+    return words;
+}
+
 bool is_decimal_digit(char c) { return c >= '0' && c <= '9'; }
 bool is_hex_digit(char c) {
     return is_decimal_digit(c) || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
@@ -55,10 +64,9 @@ void append_utf8(std::string& out, unsigned long code_point) {
     }
 }
 
-// Accumulates digits (ignoring '_' separators and any trailing radix marker
-// or BigInt 'n') into a double. Large integers lose precision the same way
-// a real JS Number would once they exceed 2^53; this is not exact BigInt
-// arithmetic.
+// Accumulates digits (ignoring '_' separators) into a double. Large
+// integers lose precision the same way a real JS Number would once they
+// exceed 2^53; this is not exact BigInt arithmetic.
 double parse_integer_digits(const std::string& digits, int base) {
     double value = 0.0;
     for (char c : digits) {
@@ -66,7 +74,7 @@ double parse_integer_digits(const std::string& digits, int base) {
         if (c >= '0' && c <= '9') d = c - '0';
         else if (c >= 'a' && c <= 'f') d = 10 + (c - 'a');
         else if (c >= 'A' && c <= 'F') d = 10 + (c - 'A');
-        else continue;  // '_' separator, radix marker, or 'n' suffix
+        else continue;  // '_' separator
         value = value * base + d;
     }
     return value;
@@ -82,6 +90,7 @@ const char* to_string(TokenType type) {
         case TokenType::NumericLiteral: return "NumericLiteral";
         case TokenType::StringLiteral: return "StringLiteral";
         case TokenType::TemplateLiteral: return "TemplateLiteral";
+        case TokenType::RegexLiteral: return "RegexLiteral";
         case TokenType::Punctuator: return "Punctuator";
         case TokenType::Invalid: return "Invalid";
     }
@@ -121,7 +130,14 @@ bool Lexer::is_line_terminator(char c) {
 }
 
 bool Lexer::is_identifier_start(char c) {
-    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' || c == '$';
+    // The >= 0x80 branch is the Unicode heuristic described in the class
+    // comment: any byte belonging to a multi-byte UTF-8 sequence (lead or
+    // continuation) counts, without validating Unicode identifier
+    // properties. \u escapes are handled separately in next()'s dispatch
+    // and in read_identifier_or_keyword, since a bare backslash does not
+    // satisfy this check.
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' || c == '$' ||
+           static_cast<unsigned char>(c) >= 0x80;
 }
 
 bool Lexer::is_identifier_part(char c) {
@@ -162,6 +178,33 @@ void Lexer::skip_whitespace_and_comments() {
     }
 }
 
+void Lexer::update_regex_allowed(const Token& tok) {
+    switch (tok.type) {
+        case TokenType::Identifier:
+        case TokenType::NumericLiteral:
+        case TokenType::StringLiteral:
+        case TokenType::TemplateLiteral:
+        case TokenType::RegexLiteral:
+            regex_allowed_ = false;
+            return;
+        case TokenType::Keyword:
+            regex_allowed_ = !value_like_keywords().count(tok.lexeme);
+            return;
+        case TokenType::Punctuator:
+            if (tok.lexeme == ")" || tok.lexeme == "]") {
+                regex_allowed_ = false;
+            } else if (tok.lexeme == "++" || tok.lexeme == "--") {
+                // Ambiguous (prefix vs postfix): leave unchanged. See the
+                // class comment.
+            } else {
+                regex_allowed_ = true;  // includes '}', '(', '{', operators
+            }
+            return;
+        default:
+            return;  // EndOfFile, Invalid: leave unchanged
+    }
+}
+
 Token Lexer::next() {
     skip_whitespace_and_comments();
     bool newline_before = pending_newline_;
@@ -178,7 +221,7 @@ Token Lexer::next() {
         tok.column = start_col;
     } else {
         char c = peek();
-        if (is_identifier_start(c)) {
+        if (is_identifier_start(c) || (c == '\\' && peek(1) == 'u')) {
             tok = read_identifier_or_keyword(start_line, start_col);
         } else if (is_decimal_digit(c) || (c == '.' && is_decimal_digit(peek(1)))) {
             tok = read_number(start_line, start_col);
@@ -186,12 +229,15 @@ Token Lexer::next() {
             tok = read_string(c, start_line, start_col);
         } else if (c == '`') {
             tok = read_template_literal(start_line, start_col);
+        } else if (c == '/' && regex_allowed_) {
+            tok = read_regex_literal(start_line, start_col);
         } else {
             tok = read_punctuator(start_line, start_col);
         }
     }
 
     tok.newline_before = newline_before;
+    update_regex_allowed(tok);
     return tok;
 }
 
@@ -215,16 +261,143 @@ Token Lexer::make_invalid(const std::string& message, int start_line, int start_
     return tok;
 }
 
+bool Lexer::read_unicode_escape(std::string& out) {
+    if (peek() == '{') {
+        advance();
+        std::string hex;
+        while (!at_end() && peek() != '}') hex += advance();
+        if (peek() != '}') return false;
+        advance();
+        if (hex.empty()) return false;
+        for (char c : hex) {
+            if (!is_hex_digit(c)) return false;
+        }
+        append_utf8(out, std::strtoul(hex.c_str(), nullptr, 16));
+        return true;
+    }
+    if (is_hex_digit(peek()) && is_hex_digit(peek(1)) && is_hex_digit(peek(2)) && is_hex_digit(peek(3))) {
+        unsigned long code_point = 0;
+        for (int i = 0; i < 4; i++) code_point = code_point * 16 + hex_digit_value(advance());
+        append_utf8(out, code_point);
+        return true;
+    }
+    return false;
+}
+
+void Lexer::read_escape_sequence(std::string& out, Token& tok) {
+    // Assumes the leading backslash has already been consumed.
+    if (at_end()) return;
+    char esc = advance();
+
+    if (esc >= '1' && esc <= '7') {
+        // Legacy octal escape: up to 3 digits total starting 0-3, up to 2
+        // digits total starting 4-7 (that rule keeps the value <= 0o377).
+        std::string digits(1, esc);
+        int max_more = (esc <= '3') ? 2 : 1;
+        for (int i = 0; i < max_more && is_octal_digit(peek()); i++) digits += advance();
+        int value = 0;
+        for (char d : digits) value = value * 8 + (d - '0');
+        out += static_cast<char>(value);
+        tok.string_error = StringError::LegacyOctalEscape;
+        return;
+    }
+
+    switch (esc) {
+        case 'n': out += '\n'; return;
+        case 't': out += '\t'; return;
+        case 'r': out += '\r'; return;
+        case 'b': out += '\b'; return;
+        case 'f': out += '\f'; return;
+        case 'v': out += '\v'; return;
+        case '\\': out += '\\'; return;
+        case '\'': out += '\''; return;
+        case '"': out += '"'; return;
+        case '`': out += '`'; return;
+        case '$': out += '$'; return;
+        case '\n': return;  // line continuation
+        case '\r':
+            if (peek() == '\n') advance();
+            return;
+        case '0':
+            if (is_decimal_digit(peek())) {
+                tok.type = TokenType::Invalid;
+                tok.error_message = "'\\0' followed by a digit is not a supported escape";
+            } else {
+                out += '\0';
+            }
+            return;
+        case 'x':
+            if (is_hex_digit(peek()) && is_hex_digit(peek(1))) {
+                int hi = hex_digit_value(advance());
+                int lo = hex_digit_value(advance());
+                out += static_cast<char>(hi * 16 + lo);
+            } else {
+                tok.type = TokenType::Invalid;
+                tok.error_message = "malformed \\x escape";
+            }
+            return;
+        case 'u':
+            if (!read_unicode_escape(out)) {
+                tok.type = TokenType::Invalid;
+                tok.error_message = "malformed \\u escape";
+            }
+            return;
+        default:
+            out += esc;  // e.g. \q -> q
+            return;
+    }
+}
+
 Token Lexer::read_identifier_or_keyword(int start_line, int start_col) {
-    size_t start = pos_;
-    while (!at_end() && is_identifier_part(peek())) advance();
-    std::string text = source_.substr(start, pos_ - start);
+    size_t raw_start = pos_;
+    std::string text;
+    bool used_escape = false;
+
+    auto consume_escape = [&]() -> bool {
+        used_escape = true;
+        advance();  // '\'
+        advance();  // 'u'
+        return read_unicode_escape(text);
+    };
+
+    bool ok = true;
+    if (peek() == '\\') {
+        ok = consume_escape();
+    } else {
+        text += advance();
+    }
+
+    while (ok) {
+        if (peek() == '\\' && peek(1) == 'u') {
+            ok = consume_escape();
+        } else if (!at_end() && is_identifier_part(peek())) {
+            text += advance();
+        } else {
+            break;
+        }
+    }
 
     Token tok;
-    tok.lexeme = text;
     tok.line = start_line;
     tok.column = start_col;
-    tok.type = reserved_words().count(text) ? TokenType::Keyword : TokenType::Identifier;
+
+    if (!ok) {
+        tok.type = TokenType::Invalid;
+        tok.error_message = "malformed unicode escape in identifier";
+        tok.lexeme = source_.substr(raw_start, pos_ - raw_start);
+        return tok;
+    }
+
+    tok.lexeme = text;
+    if (reserved_words().count(text)) {
+        // A reserved word spelled out via \u escape is a syntax error in
+        // real JS (escapes cannot disguise a keyword as an identifier or
+        // vice versa), so this is flagged rather than accepted as either.
+        tok.type = used_escape ? TokenType::Invalid : TokenType::Keyword;
+        if (used_escape) tok.error_message = "reserved word must not be written using an escape";
+    } else {
+        tok.type = TokenType::Identifier;
+    }
     return tok;
 }
 
@@ -313,7 +486,7 @@ Token Lexer::read_number(int start_line, int start_col) {
                 // so the 'e' and anything after it is re-lexed as its own
                 // token instead of silently swallowed.
                 pos_ = exponent_start;
-                line_ = start_line;    // exponent marker never crosses a line
+                line_ = start_line;
                 column_ = start_col + static_cast<int>(exponent_start - start);
             } else {
                 is_integer_only = false;
@@ -396,79 +569,7 @@ Token Lexer::read_string(char quote, int start_line, int start_col) {
 
         advance();  // consume backslash
         if (at_end()) break;
-        char esc = advance();
-
-        if (esc >= '1' && esc <= '9') {
-            tok.type = TokenType::Invalid;
-            tok.error_message = "legacy octal escape not allowed in strict mode";
-            continue;
-        }
-
-        switch (esc) {
-            case 'n': value += '\n'; break;
-            case 't': value += '\t'; break;
-            case 'r': value += '\r'; break;
-            case 'b': value += '\b'; break;
-            case 'f': value += '\f'; break;
-            case 'v': value += '\v'; break;
-            case '\\': value += '\\'; break;
-            case '\'': value += '\''; break;
-            case '"': value += '"'; break;
-            case '`': value += '`'; break;
-            case '\n': break;  // line continuation
-            case '\r':
-                if (peek() == '\n') advance();
-                break;
-            case '0':
-                if (is_decimal_digit(peek())) {
-                    tok.type = TokenType::Invalid;
-                    tok.error_message = "legacy octal escape not allowed in strict mode";
-                } else {
-                    value += '\0';
-                }
-                break;
-            case 'x':
-                if (is_hex_digit(peek()) && is_hex_digit(peek(1))) {
-                    int hi = hex_digit_value(advance());
-                    int lo = hex_digit_value(advance());
-                    value += static_cast<char>(hi * 16 + lo);
-                } else {
-                    tok.type = TokenType::Invalid;
-                    tok.error_message = "malformed \\x escape";
-                }
-                break;
-            case 'u':
-                if (peek() == '{') {
-                    advance();
-                    std::string hex;
-                    while (!at_end() && peek() != '}') hex += advance();
-                    if (peek() == '}') {
-                        advance();
-                    } else {
-                        tok.type = TokenType::Invalid;
-                        tok.error_message = "unterminated \\u{...} escape";
-                        break;
-                    }
-                    if (hex.empty()) {
-                        tok.type = TokenType::Invalid;
-                        tok.error_message = "empty \\u{...} escape";
-                    } else {
-                        append_utf8(value, std::strtoul(hex.c_str(), nullptr, 16));
-                    }
-                } else if (is_hex_digit(peek()) && is_hex_digit(peek(1)) &&
-                           is_hex_digit(peek(2)) && is_hex_digit(peek(3))) {
-                    unsigned long code_point = 0;
-                    for (int i = 0; i < 4; i++) code_point = code_point * 16 + hex_digit_value(advance());
-                    append_utf8(value, code_point);
-                } else {
-                    tok.type = TokenType::Invalid;
-                    tok.error_message = "malformed \\u escape";
-                }
-                break;
-            default:
-                value += esc;  // e.g. \q -> q
-                break;
-        }
+        read_escape_sequence(value, tok);
     }
 
     if (!terminated) {
@@ -490,8 +591,16 @@ Token Lexer::read_template_literal(int start_line, int start_col) {
     tok.line = start_line;
     tok.column = start_col;
 
-    std::string value;
+    std::string chunk;
     bool terminated = false;
+
+    auto flush_chunk = [&]() {
+        TemplatePart part;
+        part.is_expression = false;
+        part.text = chunk;
+        tok.template_parts.push_back(std::move(part));
+        chunk.clear();
+    };
 
     while (!at_end()) {
         char c = peek();
@@ -500,37 +609,116 @@ Token Lexer::read_template_literal(int start_line, int start_col) {
             terminated = true;
             break;
         }
+
         if (c == '$' && peek(1) == '{') {
-            // ${...} substitutions are not parsed out yet: the whole
-            // template, including this text, is kept as one opaque literal.
-            value += advance();
-            value += advance();
+            flush_chunk();
+            advance();
+            advance();  // consume '${'
+            size_t expr_start = pos_;
+            int depth = 0;
+            bool expr_terminated = false;
+
+            // Recursively reuse this same lexer to walk over the
+            // substitution's tokens. Nested templates, strings, and
+            // comments are each consumed atomically by next(), so their
+            // internal braces never confuse this depth counter; only bare
+            // '{' / '}' punctuators at this level count.
+            while (!at_end()) {
+                Token inner = next();
+                if (inner.type == TokenType::EndOfFile) break;
+                if (inner.type == TokenType::Invalid) {
+                    tok.type = TokenType::Invalid;
+                    tok.error_message = "invalid token inside template substitution: " + inner.error_message;
+                    break;
+                }
+                if (inner.type == TokenType::Punctuator && inner.lexeme == "{") {
+                    depth++;
+                } else if (inner.type == TokenType::Punctuator && inner.lexeme == "}") {
+                    if (depth == 0) {
+                        expr_terminated = true;
+                        break;
+                    }
+                    depth--;
+                }
+            }
+
+            if (!expr_terminated) {
+                if (tok.type != TokenType::Invalid) {
+                    tok.type = TokenType::Invalid;
+                    tok.error_message = "unterminated template substitution";
+                }
+                break;
+            }
+
+            size_t expr_end = pos_ - 1;  // the '}' that just closed it
+            TemplatePart part;
+            part.is_expression = true;
+            part.text = source_.substr(expr_start, expr_end - expr_start);
+            tok.template_parts.push_back(std::move(part));
             continue;
         }
+
         if (c == '\\') {
             advance();
             if (at_end()) break;
-            char esc = advance();
-            switch (esc) {
-                case 'n': value += '\n'; break;
-                case 't': value += '\t'; break;
-                case '`': value += '`'; break;
-                case '$': value += '$'; break;
-                case '\\': value += '\\'; break;
-                default: value += esc; break;
-            }
+            read_escape_sequence(chunk, tok);
             continue;
         }
-        value += advance();
+
+        chunk += advance();
     }
 
-    if (!terminated) {
+    if (terminated) {
+        flush_chunk();
+    } else if (tok.type != TokenType::Invalid) {
         tok.type = TokenType::Invalid;
         tok.error_message = "unterminated template literal";
     }
 
     tok.lexeme = source_.substr(start, pos_ - start);
-    tok.string_value = value;
+    return tok;
+}
+
+Token Lexer::read_regex_literal(int start_line, int start_col) {
+    size_t start = pos_;
+    advance();  // opening '/'
+
+    bool in_class = false;
+    bool terminated = false;
+
+    while (!at_end()) {
+        char c = peek();
+        if (is_line_terminator(c)) break;  // unterminated: no raw newlines allowed
+        if (c == '\\') {
+            advance();
+            if (at_end() || is_line_terminator(peek())) break;
+            advance();  // escaped char is part of the pattern verbatim
+            continue;
+        }
+        if (c == '[') { in_class = true; advance(); continue; }
+        if (c == ']') { in_class = false; advance(); continue; }
+        if (c == '/' && !in_class) { advance(); terminated = true; break; }
+        advance();
+    }
+
+    Token tok;
+    tok.line = start_line;
+    tok.column = start_col;
+
+    if (!terminated) {
+        tok.type = TokenType::Invalid;
+        tok.error_message = "unterminated regular expression literal";
+        tok.lexeme = source_.substr(start, pos_ - start);
+        return tok;
+    }
+
+    size_t body_end = pos_;  // just after the closing '/'
+    while (!at_end() && is_identifier_part(peek())) advance();
+
+    tok.type = TokenType::RegexLiteral;
+    tok.lexeme = source_.substr(start, pos_ - start);
+    tok.regex_pattern = source_.substr(start + 1, (body_end - 1) - (start + 1));
+    tok.regex_flags = source_.substr(body_end, pos_ - body_end);
     return tok;
 }
 
@@ -638,9 +826,9 @@ Token Lexer::read_punctuator(int start_line, int start_col) {
             return finish("*");
 
         case '/':
-            // A `/` here is always division or divide-assign: this lexer
-            // does not attempt regex literal detection. See the class
-            // comment in lexer.h.
+            // Regex literals are intercepted in next() before reaching
+            // here; a '/' that gets this far is always division or
+            // divide-assign.
             if (match('=')) return finish("/=");
             return finish("/");
 
