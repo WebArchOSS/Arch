@@ -1,0 +1,3 @@
+add_executable(archjs_lexer_tests lexer_tests.cpp)
+target_link_libraries(archjs_lexer_tests PRIVATE arch_js arch_test_support)
+add_test(NAME archjs_lexer_tests COMMAND archjs_lexer_tests)

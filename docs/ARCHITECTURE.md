@@ -69,6 +69,6 @@ third_party/  submodules for external libraries
 docs/         project documentation
 ```
 
-Every leaf module under `engine/` currently builds a placeholder static library from a single empty translation unit, purely so `cmake -B build -S .` configures cleanly today. That placeholder is meant to be deleted the moment real source files land in that module.
+Every leaf module under `engine/` other than `engine/js` currently builds a placeholder static library from a single empty translation unit, purely so `cmake -B build -S .` configures cleanly today. `engine/js` has a real, tested lexer; see `engine/js/README.md`. Each remaining placeholder is meant to be deleted the moment real source files land in that module.
 
 This document will grow as each subsystem moves from placeholder to implementation.

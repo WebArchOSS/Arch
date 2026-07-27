@@ -1,2 +1,7 @@
-add_library(arch_js STATIC placeholder.cpp)
-target_include_directories(arch_js PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+add_library(arch_js STATIC
+    src/lexer.cpp
+)
+target_include_directories(arch_js PUBLIC include)
+
+add_executable(archjs_lex tools/lex_main.cpp)
+target_link_libraries(archjs_lex PRIVATE arch_js)

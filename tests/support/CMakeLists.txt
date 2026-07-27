@@ -1,0 +1,2 @@
+add_library(arch_test_support INTERFACE)
+target_include_directories(arch_test_support INTERFACE ${CMAKE_CURRENT_SOURCE_DIR})

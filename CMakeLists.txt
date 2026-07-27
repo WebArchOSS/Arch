@@ -9,6 +9,7 @@ option(ARCH_BUILD_TESTS "Build the Arch test suite" ON)
 add_subdirectory(engine)
 
 if(ARCH_BUILD_TESTS)
+  enable_testing()
   add_subdirectory(tests)
 endif()
 
