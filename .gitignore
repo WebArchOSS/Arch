@@ -1,0 +1,56 @@
+# Build output
+/build/
+/out/
+/cmake-build-*/
+*.o
+*.obj
+*.a
+*.lib
+*.so
+*.dylib
+*.dll
+*.exe
+*.pdb
+*.ilk
+
+# IDE and editor state
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Windows toolchain
+*.sdf
+*.opensdf
+*.suo
+*.VC.db
+*.VC.opendb
+
+# macOS and Xcode
+.DS_Store
+*.xcuserstate
+xcuserdata/
+DerivedData/
+
+# Android
+.gradle/
+local.properties
+*.apk
+*.aab
+/platform/android/**/build/
+
+# iOS
+/platform/ios/**/Pods/
+
+# Python and JS tooling
+__pycache__/
+*.pyc
+node_modules/
+.npm-cache/
+
+# Signing material must never be committed
+*.keystore
+*.jks
+*.pfx
+*.p12
+*.cer

@@ -1,0 +1,21 @@
+name: CodeQL
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        # Extend with one entry per target platform as build jobs come online.
+        platform: [windows, linux, macos, ios, android]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: github/codeql-action/init@v3
+        with:
+          languages: cpp, python, javascript
+      - uses: github/codeql-action/analyze@v3

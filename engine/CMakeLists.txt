@@ -1,0 +1,6 @@
+add_subdirectory(core)
+add_subdirectory(parser)
+add_subdirectory(renderer)
+add_subdirectory(network)
+add_subdirectory(js)
+add_subdirectory(search)

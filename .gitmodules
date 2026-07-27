@@ -1,0 +1,3 @@
+# Third-party libraries are imported here as submodules.
+# Proprietary Arch components (engine, renderer, ArchJS, ArchSearch,
+# platform wrappers) stay in this monorepo and are never listed here.

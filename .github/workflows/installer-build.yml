@@ -1,0 +1,38 @@
+name: Installer Build
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  windows-installer:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      # Placeholder: produce setup executables for each supported Windows era,
+      # signed with WINDOWS_CER_B64 / WINDOWS_CER_PASSWORD.
+      - name: Build installer
+        run: echo "TODO: package Windows installer"
+
+  macos-package:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      # Placeholder: produce a DMG or PKG, signed with MAC_CER_B64 / MAC_CER_PASSWORD,
+      # then notarize with APPLE_ID_EMAIL / APPLE_ID_APP_PASSWORD / APPLE_TEAM_ID.
+      - name: Build package
+        run: echo "TODO: package macOS DMG or PKG"
+
+  linux-package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      # Placeholder: produce DEB, RPM, or AppImage output.
+      - name: Build package
+        run: echo "TODO: package DEB, RPM, and AppImage"

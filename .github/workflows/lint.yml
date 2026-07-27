@@ -1,0 +1,16 @@
+name: Lint
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      # Placeholder: wire up clang-format, clang-tidy, and Python/JS linters here.
+      - name: Run linters
+        run: echo "TODO: run clang-format, clang-tidy, ruff, eslint"
