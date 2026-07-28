@@ -196,6 +196,171 @@ void dump_node(std::ostringstream& out, const Node* node, int indent) {
             out << ")";
             return;
         }
+
+        case NodeKind::Program: {
+            auto* n = static_cast<const ProgramNode*>(node);
+            out << "(program";
+            for (const auto& s : n->body) dump_child(out, "stmt", s.get(), indent);
+            out << ")";
+            return;
+        }
+        case NodeKind::ExpressionStatement: {
+            auto* n = static_cast<const ExpressionStatementNode*>(node);
+            out << "(expr-stmt";
+            dump_child(out, "expr", n->expression.get(), indent);
+            out << ")";
+            return;
+        }
+        case NodeKind::BlockStatement: {
+            auto* n = static_cast<const BlockStatementNode*>(node);
+            out << "(block";
+            for (const auto& s : n->body) dump_child(out, "stmt", s.get(), indent);
+            out << ")";
+            return;
+        }
+        case NodeKind::EmptyStatement:
+            out << "(empty)";
+            return;
+        case NodeKind::VariableDeclarator: {
+            auto* n = static_cast<const VariableDeclaratorNode*>(node);
+            out << "(declarator";
+            dump_child(out, "id", n->id.get(), indent);
+            if (n->init) dump_child(out, "init", n->init.get(), indent);
+            out << ")";
+            return;
+        }
+        case NodeKind::VariableDeclaration: {
+            auto* n = static_cast<const VariableDeclarationNode*>(node);
+            out << "(var-decl " << n->kind;
+            for (const auto& d : n->declarations) dump_child(out, "decl", d.get(), indent);
+            out << ")";
+            return;
+        }
+        case NodeKind::IfStatement: {
+            auto* n = static_cast<const IfStatementNode*>(node);
+            out << "(if";
+            dump_child(out, "test", n->test.get(), indent);
+            dump_child(out, "then", n->consequent.get(), indent);
+            if (n->alternate) dump_child(out, "else", n->alternate.get(), indent);
+            out << ")";
+            return;
+        }
+        case NodeKind::WhileStatement: {
+            auto* n = static_cast<const WhileStatementNode*>(node);
+            out << "(while";
+            dump_child(out, "test", n->test.get(), indent);
+            dump_child(out, "body", n->body.get(), indent);
+            out << ")";
+            return;
+        }
+        case NodeKind::DoWhileStatement: {
+            auto* n = static_cast<const DoWhileStatementNode*>(node);
+            out << "(do-while";
+            dump_child(out, "body", n->body.get(), indent);
+            dump_child(out, "test", n->test.get(), indent);
+            out << ")";
+            return;
+        }
+        case NodeKind::ForStatement: {
+            auto* n = static_cast<const ForStatementNode*>(node);
+            out << "(for";
+            if (n->init) dump_child(out, "init", n->init.get(), indent);
+            if (n->test) dump_child(out, "test", n->test.get(), indent);
+            if (n->update) dump_child(out, "update", n->update.get(), indent);
+            dump_child(out, "body", n->body.get(), indent);
+            out << ")";
+            return;
+        }
+        case NodeKind::ForInStatement: {
+            auto* n = static_cast<const ForInStatementNode*>(node);
+            out << "(for-in";
+            dump_child(out, "left", n->left.get(), indent);
+            dump_child(out, "right", n->right.get(), indent);
+            dump_child(out, "body", n->body.get(), indent);
+            out << ")";
+            return;
+        }
+        case NodeKind::ForOfStatement: {
+            auto* n = static_cast<const ForOfStatementNode*>(node);
+            out << "(for-of";
+            dump_child(out, "left", n->left.get(), indent);
+            dump_child(out, "right", n->right.get(), indent);
+            dump_child(out, "body", n->body.get(), indent);
+            out << ")";
+            return;
+        }
+        case NodeKind::FunctionDeclaration: {
+            auto* n = static_cast<const FunctionDeclarationNode*>(node);
+            out << "(function " << n->name;
+            for (const auto& p : n->params) dump_child(out, "param", p.get(), indent);
+            dump_child(out, "body", n->body.get(), indent);
+            out << ")";
+            return;
+        }
+        case NodeKind::ReturnStatement: {
+            auto* n = static_cast<const ReturnStatementNode*>(node);
+            out << "(return";
+            if (n->argument) dump_child(out, "arg", n->argument.get(), indent);
+            out << ")";
+            return;
+        }
+        case NodeKind::BreakStatement: {
+            auto* n = static_cast<const BreakStatementNode*>(node);
+            out << "(break" << (n->label.empty() ? "" : " " + n->label) << ")";
+            return;
+        }
+        case NodeKind::ContinueStatement: {
+            auto* n = static_cast<const ContinueStatementNode*>(node);
+            out << "(continue" << (n->label.empty() ? "" : " " + n->label) << ")";
+            return;
+        }
+        case NodeKind::ThrowStatement: {
+            auto* n = static_cast<const ThrowStatementNode*>(node);
+            out << "(throw";
+            dump_child(out, "arg", n->argument.get(), indent);
+            out << ")";
+            return;
+        }
+        case NodeKind::CatchClause: {
+            auto* n = static_cast<const CatchClauseNode*>(node);
+            out << "(catch";
+            if (n->param) dump_child(out, "param", n->param.get(), indent);
+            dump_child(out, "body", n->body.get(), indent);
+            out << ")";
+            return;
+        }
+        case NodeKind::TryStatement: {
+            auto* n = static_cast<const TryStatementNode*>(node);
+            out << "(try";
+            dump_child(out, "block", n->block.get(), indent);
+            if (n->handler) dump_child(out, "handler", n->handler.get(), indent);
+            if (n->finalizer) dump_child(out, "finally", n->finalizer.get(), indent);
+            out << ")";
+            return;
+        }
+        case NodeKind::SwitchCase: {
+            auto* n = static_cast<const SwitchCaseNode*>(node);
+            out << "(case";
+            if (n->test) dump_child(out, "test", n->test.get(), indent);
+            for (const auto& s : n->consequent) dump_child(out, "stmt", s.get(), indent);
+            out << ")";
+            return;
+        }
+        case NodeKind::SwitchStatement: {
+            auto* n = static_cast<const SwitchStatementNode*>(node);
+            out << "(switch";
+            dump_child(out, "discriminant", n->discriminant.get(), indent);
+            for (const auto& c : n->cases) dump_child(out, "case", c.get(), indent);
+            out << ")";
+            return;
+        }
+        case NodeKind::LabeledStatement: {
+            auto* n = static_cast<const LabeledStatementNode*>(node);
+            out << "(labeled " << n->label;
+            dump_child(out, "body", n->body.get(), indent);
+            out << ")";
+            return;
+        }
     }
 }
 

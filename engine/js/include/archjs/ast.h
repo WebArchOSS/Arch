@@ -6,10 +6,12 @@
 
 namespace archjs {
 
-// Expression-only for now: statements, functions, and classes are a
-// separate follow-up piece. See parser.h for what Parser::parse_expression
-// actually covers.
+// Covers both expressions and statements. Not yet covered: classes,
+// destructuring patterns, generators/async, default/rest parameters,
+// import/export. See parser.h's class comment for the exact, current list
+// of deliberate gaps.
 enum class NodeKind {
+    // Expressions
     NumericLiteral,
     StringLiteral,
     BooleanLiteral,
@@ -31,6 +33,30 @@ enum class NodeKind {
     CallExpression,
     NewExpression,
     MemberExpression,
+
+    // Statements
+    Program,
+    ExpressionStatement,
+    BlockStatement,
+    EmptyStatement,
+    VariableDeclaration,
+    VariableDeclarator,
+    IfStatement,
+    WhileStatement,
+    DoWhileStatement,
+    ForStatement,
+    ForInStatement,
+    ForOfStatement,
+    FunctionDeclaration,
+    ReturnStatement,
+    BreakStatement,
+    ContinueStatement,
+    ThrowStatement,
+    TryStatement,
+    CatchClause,
+    SwitchStatement,
+    SwitchCase,
+    LabeledStatement,
 };
 
 struct Node {
@@ -193,6 +219,152 @@ struct MemberExpressionNode : Node {
     bool computed = false;
     bool optional = false;  // object?.property or object?.[property]
     MemberExpressionNode() : Node(NodeKind::MemberExpression) {}
+};
+
+// --- Statements ---
+// Function/class expressions, destructuring patterns, generators/async,
+// and default/rest parameters don't exist yet, so the node shapes below
+// are simpler than a full ES spec AST in those respects. See parser.h.
+
+struct ProgramNode : Node {
+    std::vector<NodePtr> body;
+    ProgramNode() : Node(NodeKind::Program) {}
+};
+
+struct ExpressionStatementNode : Node {
+    NodePtr expression;
+    ExpressionStatementNode() : Node(NodeKind::ExpressionStatement) {}
+};
+
+struct BlockStatementNode : Node {
+    std::vector<NodePtr> body;
+    BlockStatementNode() : Node(NodeKind::BlockStatement) {}
+};
+
+struct EmptyStatementNode : Node {
+    EmptyStatementNode() : Node(NodeKind::EmptyStatement) {}
+};
+
+// id is a plain Identifier for now; destructuring patterns (`const {a,b}
+// = obj`) are not supported yet.
+struct VariableDeclaratorNode : Node {
+    NodePtr id;
+    NodePtr init;  // may be null, e.g. `let x;`
+    VariableDeclaratorNode() : Node(NodeKind::VariableDeclarator) {}
+};
+
+struct VariableDeclarationNode : Node {
+    std::string kind;  // "var" | "let" | "const"
+    std::vector<NodePtr> declarations;
+    VariableDeclarationNode() : Node(NodeKind::VariableDeclaration) {}
+};
+
+struct IfStatementNode : Node {
+    NodePtr test;
+    NodePtr consequent;
+    NodePtr alternate;  // may be null
+    IfStatementNode() : Node(NodeKind::IfStatement) {}
+};
+
+struct WhileStatementNode : Node {
+    NodePtr test;
+    NodePtr body;
+    WhileStatementNode() : Node(NodeKind::WhileStatement) {}
+};
+
+struct DoWhileStatementNode : Node {
+    NodePtr body;
+    NodePtr test;
+    DoWhileStatementNode() : Node(NodeKind::DoWhileStatement) {}
+};
+
+// init may be a VariableDeclaration, an expression, or null (all three
+// clauses in `for (;;)` are independently optional).
+struct ForStatementNode : Node {
+    NodePtr init;
+    NodePtr test;
+    NodePtr update;
+    NodePtr body;
+    ForStatementNode() : Node(NodeKind::ForStatement) {}
+};
+
+// left is a VariableDeclaration (`for (let x in y)`) or an expression
+// (`for (x in y)`).
+struct ForInStatementNode : Node {
+    NodePtr left;
+    NodePtr right;
+    NodePtr body;
+    ForInStatementNode() : Node(NodeKind::ForInStatement) {}
+};
+
+struct ForOfStatementNode : Node {
+    NodePtr left;
+    NodePtr right;
+    NodePtr body;
+    ForOfStatementNode() : Node(NodeKind::ForOfStatement) {}
+};
+
+// Parameters are plain Identifiers for now; destructuring, default values,
+// and rest parameters are not supported yet. Not a generator (no `function*`
+// yet either).
+struct FunctionDeclarationNode : Node {
+    std::string name;
+    std::vector<NodePtr> params;
+    NodePtr body;  // BlockStatement
+    FunctionDeclarationNode() : Node(NodeKind::FunctionDeclaration) {}
+};
+
+struct ReturnStatementNode : Node {
+    NodePtr argument;  // may be null
+    ReturnStatementNode() : Node(NodeKind::ReturnStatement) {}
+};
+
+struct BreakStatementNode : Node {
+    std::string label;  // empty if unlabeled
+    BreakStatementNode() : Node(NodeKind::BreakStatement) {}
+};
+
+struct ContinueStatementNode : Node {
+    std::string label;
+    ContinueStatementNode() : Node(NodeKind::ContinueStatement) {}
+};
+
+struct ThrowStatementNode : Node {
+    NodePtr argument;
+    ThrowStatementNode() : Node(NodeKind::ThrowStatement) {}
+};
+
+// param is null for the "optional catch binding" form, `catch { ... }`.
+struct CatchClauseNode : Node {
+    NodePtr param;
+    NodePtr body;  // BlockStatement
+    CatchClauseNode() : Node(NodeKind::CatchClause) {}
+};
+
+struct TryStatementNode : Node {
+    NodePtr block;      // BlockStatement
+    NodePtr handler;    // CatchClause, may be null
+    NodePtr finalizer;  // BlockStatement, may be null
+    TryStatementNode() : Node(NodeKind::TryStatement) {}
+};
+
+// test is null for the `default:` case.
+struct SwitchCaseNode : Node {
+    NodePtr test;
+    std::vector<NodePtr> consequent;
+    SwitchCaseNode() : Node(NodeKind::SwitchCase) {}
+};
+
+struct SwitchStatementNode : Node {
+    NodePtr discriminant;
+    std::vector<NodePtr> cases;
+    SwitchStatementNode() : Node(NodeKind::SwitchStatement) {}
+};
+
+struct LabeledStatementNode : Node {
+    std::string label;
+    NodePtr body;
+    LabeledStatementNode() : Node(NodeKind::LabeledStatement) {}
 };
 
 // Renders a node and its children as an indented s-expression, for manual

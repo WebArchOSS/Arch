@@ -1,6 +1,6 @@
-// Reads a single JS expression from a file argument, or stdin if none is
-// given, and prints its parsed AST. Meant for manually poking at the
-// parser while it's being developed, not as a user-facing tool.
+// Reads a JS program from a file argument, or stdin if none is given, and
+// prints its parsed AST. Meant for manually poking at the parser while
+// it's being developed, not as a user-facing tool.
 
 #include <fstream>
 #include <iostream>
@@ -33,14 +33,12 @@ int main(int argc, char** argv) {
     }
 
     archjs::Parser parser(std::move(source));
-    archjs::NodePtr ast = parser.parse_expression();
+    archjs::NodePtr ast = parser.parse_program();
 
     if (parser.had_error()) {
         std::cerr << "parse error: " << parser.error_message() << "\n";
+        std::cout << archjs::dump(ast.get()) << "\n";
         return 1;
-    }
-    if (!parser.at_end()) {
-        std::cerr << "warning: trailing input after the parsed expression\n";
     }
 
     std::cout << archjs::dump(ast.get()) << "\n";

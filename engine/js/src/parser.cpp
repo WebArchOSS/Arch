@@ -26,10 +26,12 @@ bool is_right_associative(const std::string& op) { return op == "**"; }
 
 // Returns the operator text if `tok` is usable as a binary operator here,
 // or an empty string otherwise. `in`/`instanceof` are Keyword-typed, so
-// they need their own check alongside the Punctuator one.
-std::string current_binary_op(const Token& tok) {
+// they need their own check alongside the Punctuator one. `allow_in` is
+// false while parsing a classic for-loop's init clause; see Parser::no_in_.
+std::string current_binary_op(const Token& tok, bool allow_in) {
     if (tok.type == TokenType::Punctuator && binary_precedence(tok.lexeme) >= 0) return tok.lexeme;
-    if (tok.type == TokenType::Keyword && (tok.lexeme == "in" || tok.lexeme == "instanceof")) return tok.lexeme;
+    if (tok.type == TokenType::Keyword && tok.lexeme == "instanceof") return tok.lexeme;
+    if (tok.type == TokenType::Keyword && tok.lexeme == "in" && allow_in) return tok.lexeme;
     return "";
 }
 
@@ -41,11 +43,28 @@ bool is_assignment_operator(const std::string& op) {
     return ops.count(op) > 0;
 }
 
+// Temporarily overrides a bool for the guard's lifetime, restoring the
+// prior value on scope exit. Used for Parser::no_in_.
+class ScopedFlag {
+public:
+    ScopedFlag(bool& flag, bool value) : flag_(flag), saved_(flag) { flag_ = value; }
+    ~ScopedFlag() { flag_ = saved_; }
+    ScopedFlag(const ScopedFlag&) = delete;
+    ScopedFlag& operator=(const ScopedFlag&) = delete;
+
+private:
+    bool& flag_;
+    bool saved_;
+};
+
 }  // namespace
 
 Parser::Parser(std::string source) : lexer_(std::move(source)) { advance(); }
 
-void Parser::advance() { current_ = lexer_.next(); }
+void Parser::advance() {
+    current_ = lexer_.next();
+    token_count_++;
+}
 
 bool Parser::at_end() const { return current_.type == TokenType::EndOfFile; }
 
@@ -63,6 +82,22 @@ void Parser::expect_punct(const char* text, const char* context) {
     if (!match_punct(text)) {
         fail(std::string("expected '") + text + "' (" + context + "), got '" + current_.lexeme + "'");
     }
+}
+
+bool Parser::is_declaration_keyword() const {
+    // 'var' and 'const' are reserved words (Keyword-typed); 'let' is
+    // contextual (Identifier-typed) for backward compatibility, per spec.
+    if (current_.type != TokenType::Keyword && current_.type != TokenType::Identifier) return false;
+    return current_.lexeme == "var" || current_.lexeme == "let" || current_.lexeme == "const";
+}
+
+void Parser::consume_semicolon(const char* context) {
+    if (match_punct(";")) return;
+    // Automatic semicolon insertion: allowed before '}', at end of input,
+    // or when a line terminator separates this statement from the next
+    // token. Otherwise it's a real error.
+    if (check_punct("}") || at_end() || current_.newline_before) return;
+    fail(std::string("expected ';' (") + context + "), got '" + current_.lexeme + "'");
 }
 
 void Parser::fail(const std::string& message) {
@@ -125,7 +160,7 @@ NodePtr Parser::parse_conditional() {
 NodePtr Parser::parse_binary(int min_precedence) {
     NodePtr left = parse_unary();
     for (;;) {
-        std::string op = current_binary_op(current_);
+        std::string op = current_binary_op(current_, !no_in_);
         if (op.empty()) break;
         int prec = binary_precedence(op);
         if (prec < min_precedence) break;
@@ -245,14 +280,12 @@ NodePtr Parser::parse_member_only_chain(NodePtr base) {
             node->property = parse_identifier_name();
             node->object = std::move(base);
             base = std::move(node);
-        } else if (check_punct("[")) {
-            advance();
+        } else if (match_punct("[")) {
             auto node = std::make_unique<MemberExpressionNode>();
             node->line = base->line;
             node->column = base->column;
             node->computed = true;
-            node->property = parse_expression();
-            expect_punct("]", "closing ']' for computed member access");
+            node->property = parse_computed_property();
             node->object = std::move(base);
             base = std::move(node);
         } else {
@@ -273,14 +306,12 @@ NodePtr Parser::parse_call_or_member(NodePtr base) {
             node->property = parse_identifier_name();
             node->object = std::move(base);
             base = std::move(node);
-        } else if (check_punct("[")) {
-            advance();
+        } else if (match_punct("[")) {
             auto node = std::make_unique<MemberExpressionNode>();
             node->line = base->line;
             node->column = base->column;
             node->computed = true;
-            node->property = parse_expression();
-            expect_punct("]", "closing ']' for computed member access");
+            node->property = parse_computed_property();
             node->object = std::move(base);
             base = std::move(node);
         } else if (check_punct("(")) {
@@ -306,8 +337,7 @@ NodePtr Parser::parse_call_or_member(NodePtr base) {
                 node->column = base->column;
                 node->computed = true;
                 node->optional = true;
-                node->property = parse_expression();
-                expect_punct("]", "closing ']' for computed member access");
+                node->property = parse_computed_property();
                 node->object = std::move(base);
                 base = std::move(node);
             } else {
@@ -345,9 +375,21 @@ NodePtr Parser::parse_identifier_name() {
     return node;
 }
 
+NodePtr Parser::parse_computed_property() {
+    // Assumes the opening '[' was already consumed by the caller (every
+    // call site uses match_punct("[") to get here). Brackets are
+    // unambiguous on their own, so a bare 'in' is fine inside, even while
+    // parsing a for-loop's init clause (see no_in_).
+    ScopedFlag guard(no_in_, false);
+    NodePtr expr = parse_expression();
+    expect_punct("]", "closing ']' for computed member access");
+    return expr;
+}
+
 std::vector<NodePtr> Parser::parse_arguments() {
     std::vector<NodePtr> args;
     expect_punct("(", "'(' to start an argument list");
+    ScopedFlag guard(no_in_, false);  // '(' is unambiguous on its own
     if (!check_punct(")")) {
         for (;;) {
             if (check_punct("...")) {
@@ -375,6 +417,7 @@ NodePtr Parser::parse_array_literal() {
     auto node = std::make_unique<ArrayExpressionNode>();
     node->line = line;
     node->column = col;
+    ScopedFlag guard(no_in_, false);  // '[' is unambiguous on its own
 
     while (!check_punct("]") && current_.type != TokenType::EndOfFile) {
         if (check_punct(",")) {
@@ -407,6 +450,7 @@ NodePtr Parser::parse_object_literal() {
     auto node = std::make_unique<ObjectExpressionNode>();
     node->line = line;
     node->column = col;
+    ScopedFlag guard(no_in_, false);  // '{' is unambiguous on its own
 
     while (!check_punct("}") && current_.type != TokenType::EndOfFile) {
         auto prop = std::make_unique<PropertyNode>();
@@ -581,6 +625,7 @@ NodePtr Parser::parse_primary() {
         case TokenType::Punctuator: {
             if (tok.lexeme == "(") {
                 advance();
+                ScopedFlag guard(no_in_, false);  // '(' is unambiguous on its own
                 NodePtr expr = parse_expression();
                 expect_punct(")", "closing ')'");
                 return expr;
@@ -603,6 +648,450 @@ NodePtr Parser::parse_primary() {
             return node;
         }
     }
+}
+
+// --- Statements ---
+
+NodePtr Parser::parse_program() {
+    auto node = std::make_unique<ProgramNode>();
+    node->line = 1;
+    node->column = 1;
+    while (!at_end()) {
+        long before = token_count_;
+        node->body.push_back(parse_statement());
+        if (token_count_ == before && !at_end()) advance();  // guarantee progress
+    }
+    return node;
+}
+
+NodePtr Parser::parse_statement() {
+    if (check_punct("{")) return parse_block_statement();
+    if (check_punct(";")) {
+        advance();
+        return std::make_unique<EmptyStatementNode>();
+    }
+    if (is_declaration_keyword()) {
+        NodePtr decl = parse_variable_declaration();
+        consume_semicolon("after a variable declaration");
+        return decl;
+    }
+    if (current_.type == TokenType::Keyword) {
+        if (current_.lexeme == "if") return parse_if_statement();
+        if (current_.lexeme == "while") return parse_while_statement();
+        if (current_.lexeme == "do") return parse_do_while_statement();
+        if (current_.lexeme == "for") return parse_for_statement();
+        if (current_.lexeme == "function") return parse_function_declaration();
+        if (current_.lexeme == "return") return parse_return_statement();
+        if (current_.lexeme == "break") return parse_break_statement();
+        if (current_.lexeme == "continue") return parse_continue_statement();
+        if (current_.lexeme == "throw") return parse_throw_statement();
+        if (current_.lexeme == "try") return parse_try_statement();
+        if (current_.lexeme == "switch") return parse_switch_statement();
+    }
+    return parse_expression_statement();
+}
+
+NodePtr Parser::parse_block_statement() {
+    int line = current_.line, col = current_.column;
+    expect_punct("{", "'{' to start a block");
+    auto node = std::make_unique<BlockStatementNode>();
+    node->line = line;
+    node->column = col;
+    while (!check_punct("}") && !at_end()) {
+        long before = token_count_;
+        node->body.push_back(parse_statement());
+        if (token_count_ == before && !at_end()) advance();
+    }
+    expect_punct("}", "closing '}' for a block");
+    return node;
+}
+
+NodePtr Parser::parse_expression_statement() {
+    int line = current_.line, col = current_.column;
+    // A bare identifier immediately followed by ':' is a LabeledStatement,
+    // not an expression statement; the leading-identifier check avoids
+    // paying for that possibility on every other kind of expression
+    // statement.
+    bool could_be_label = (current_.type == TokenType::Identifier);
+    NodePtr expr = parse_expression();
+
+    if (could_be_label && expr->kind == NodeKind::Identifier && check_punct(":")) {
+        advance();
+        NodePtr body = parse_statement();
+        auto node = std::make_unique<LabeledStatementNode>();
+        node->line = line;
+        node->column = col;
+        node->label = static_cast<IdentifierNode*>(expr.get())->name;
+        node->body = std::move(body);
+        return node;
+    }
+
+    consume_semicolon("after an expression statement");
+    auto node = std::make_unique<ExpressionStatementNode>();
+    node->line = line;
+    node->column = col;
+    node->expression = std::move(expr);
+    return node;
+}
+
+NodePtr Parser::parse_variable_declaration() {
+    int line = current_.line, col = current_.column;
+    std::string kind = current_.lexeme;  // "var" | "let" | "const"
+    advance();
+
+    auto node = std::make_unique<VariableDeclarationNode>();
+    node->line = line;
+    node->column = col;
+    node->kind = kind;
+
+    for (;;) {
+        auto decl = std::make_unique<VariableDeclaratorNode>();
+        decl->line = current_.line;
+        decl->column = current_.column;
+
+        if (current_.type != TokenType::Identifier) {
+            fail("expected a binding identifier (destructuring patterns are not supported yet)");
+        }
+        auto id = std::make_unique<IdentifierNode>();
+        id->name = current_.lexeme;
+        id->line = current_.line;
+        id->column = current_.column;
+        advance();
+        decl->id = std::move(id);
+
+        if (match_punct("=")) {
+            decl->init = parse_assignment();
+        }
+        node->declarations.push_back(std::move(decl));
+        if (!match_punct(",")) break;
+    }
+    return node;
+}
+
+NodePtr Parser::parse_if_statement() {
+    int line = current_.line, col = current_.column;
+    advance();  // 'if'
+    expect_punct("(", "'(' after 'if'");
+    NodePtr test = parse_expression();
+    expect_punct(")", "closing ')' for an if-condition");
+    NodePtr consequent = parse_statement();
+
+    NodePtr alternate;
+    if (current_.type == TokenType::Keyword && current_.lexeme == "else") {
+        advance();
+        alternate = parse_statement();
+    }
+
+    auto node = std::make_unique<IfStatementNode>();
+    node->line = line;
+    node->column = col;
+    node->test = std::move(test);
+    node->consequent = std::move(consequent);
+    node->alternate = std::move(alternate);
+    return node;
+}
+
+NodePtr Parser::parse_while_statement() {
+    int line = current_.line, col = current_.column;
+    advance();  // 'while'
+    expect_punct("(", "'(' after 'while'");
+    NodePtr test = parse_expression();
+    expect_punct(")", "closing ')' for a while-condition");
+    NodePtr body = parse_statement();
+
+    auto node = std::make_unique<WhileStatementNode>();
+    node->line = line;
+    node->column = col;
+    node->test = std::move(test);
+    node->body = std::move(body);
+    return node;
+}
+
+NodePtr Parser::parse_do_while_statement() {
+    int line = current_.line, col = current_.column;
+    advance();  // 'do'
+    NodePtr body = parse_statement();
+
+    if (current_.type == TokenType::Keyword && current_.lexeme == "while") {
+        advance();
+    } else {
+        fail("expected 'while' after a do-while body");
+    }
+    expect_punct("(", "'(' after 'while'");
+    NodePtr test = parse_expression();
+    expect_punct(")", "closing ')' for a do-while condition");
+    // Real JS always allows the trailing ';' here to be automatically
+    // inserted, even without a line terminator; this lexer applies the
+    // ordinary consume_semicolon rule instead, a minor, rarely-hit
+    // simplification (e.g. `do x++; while(a) do y++; while(b)` on one
+    // line would need an explicit ';' here where real JS would not).
+    consume_semicolon("after a do-while statement");
+
+    auto node = std::make_unique<DoWhileStatementNode>();
+    node->line = line;
+    node->column = col;
+    node->body = std::move(body);
+    node->test = std::move(test);
+    return node;
+}
+
+NodePtr Parser::parse_for_statement() {
+    int line = current_.line, col = current_.column;
+    advance();  // 'for'
+    expect_punct("(", "'(' after 'for'");
+
+    NodePtr init;
+    if (!check_punct(";")) {
+        // Suppress treating a bare 'in' as a binary operator while parsing
+        // just this init clause, so `for (a in b)` isn't misread as a
+        // classic for-loop with `a in b` as its (only) clause. Reset again
+        // the moment we know which kind of for-loop this is.
+        ScopedFlag guard(no_in_, true);
+        if (is_declaration_keyword()) {
+            init = parse_variable_declaration();
+        } else {
+            init = parse_expression();
+        }
+    }
+
+    bool is_in = current_.type == TokenType::Keyword && current_.lexeme == "in";
+    // 'of' is contextual (Identifier-typed), unlike 'in'.
+    bool is_of = current_.type == TokenType::Identifier && current_.lexeme == "of";
+
+    if (init && (is_in || is_of)) {
+        advance();  // 'in' or 'of'
+        NodePtr right = is_of ? parse_assignment() : parse_expression();
+        expect_punct(")", "closing ')' for a for-in/for-of header");
+        NodePtr body = parse_statement();
+
+        if (is_of) {
+            auto node = std::make_unique<ForOfStatementNode>();
+            node->line = line;
+            node->column = col;
+            node->left = std::move(init);
+            node->right = std::move(right);
+            node->body = std::move(body);
+            return node;
+        }
+        auto node = std::make_unique<ForInStatementNode>();
+        node->line = line;
+        node->column = col;
+        node->left = std::move(init);
+        node->right = std::move(right);
+        node->body = std::move(body);
+        return node;
+    }
+
+    expect_punct(";", "';' after a for-loop initializer");
+    NodePtr test = check_punct(";") ? nullptr : parse_expression();
+    expect_punct(";", "';' after a for-loop test");
+    NodePtr update = check_punct(")") ? nullptr : parse_expression();
+    expect_punct(")", "closing ')' for a for-loop header");
+    NodePtr body = parse_statement();
+
+    auto node = std::make_unique<ForStatementNode>();
+    node->line = line;
+    node->column = col;
+    node->init = std::move(init);
+    node->test = std::move(test);
+    node->update = std::move(update);
+    node->body = std::move(body);
+    return node;
+}
+
+NodePtr Parser::parse_function_declaration() {
+    int line = current_.line, col = current_.column;
+    advance();  // 'function'
+
+    if (check_punct("*")) {
+        fail("generator functions are not supported yet");
+    }
+    if (current_.type != TokenType::Identifier) {
+        fail("expected a function name");
+    }
+    std::string name = current_.lexeme;
+    advance();
+
+    expect_punct("(", "'(' after a function name");
+    std::vector<NodePtr> params;
+    if (!check_punct(")")) {
+        for (;;) {
+            if (current_.type != TokenType::Identifier) {
+                fail("expected a parameter name (destructuring and default parameters are not supported yet)");
+                break;
+            }
+            auto param = std::make_unique<IdentifierNode>();
+            param->name = current_.lexeme;
+            param->line = current_.line;
+            param->column = current_.column;
+            advance();
+            params.push_back(std::move(param));
+            if (!match_punct(",")) break;
+        }
+    }
+    expect_punct(")", "closing ')' for a parameter list");
+    NodePtr body = parse_block_statement();
+
+    auto node = std::make_unique<FunctionDeclarationNode>();
+    node->line = line;
+    node->column = col;
+    node->name = name;
+    node->params = std::move(params);
+    node->body = std::move(body);
+    return node;
+}
+
+NodePtr Parser::parse_return_statement() {
+    int line = current_.line, col = current_.column;
+    advance();  // 'return'
+
+    auto node = std::make_unique<ReturnStatementNode>();
+    node->line = line;
+    node->column = col;
+    // Restricted production: a line terminator right after 'return' means
+    // no argument (ASI kicks in before whatever comes next).
+    if (!check_punct(";") && !check_punct("}") && !at_end() && !current_.newline_before) {
+        node->argument = parse_expression();
+    }
+    consume_semicolon("after a return statement");
+    return node;
+}
+
+NodePtr Parser::parse_break_statement() {
+    int line = current_.line, col = current_.column;
+    advance();  // 'break'
+
+    auto node = std::make_unique<BreakStatementNode>();
+    node->line = line;
+    node->column = col;
+    if (current_.type == TokenType::Identifier && !current_.newline_before) {
+        node->label = current_.lexeme;
+        advance();
+    }
+    consume_semicolon("after a break statement");
+    return node;
+}
+
+NodePtr Parser::parse_continue_statement() {
+    int line = current_.line, col = current_.column;
+    advance();  // 'continue'
+
+    auto node = std::make_unique<ContinueStatementNode>();
+    node->line = line;
+    node->column = col;
+    if (current_.type == TokenType::Identifier && !current_.newline_before) {
+        node->label = current_.lexeme;
+        advance();
+    }
+    consume_semicolon("after a continue statement");
+    return node;
+}
+
+NodePtr Parser::parse_throw_statement() {
+    int line = current_.line, col = current_.column;
+    advance();  // 'throw'
+
+    if (current_.newline_before) {
+        fail("a line terminator is not allowed between 'throw' and its argument");
+    }
+    auto node = std::make_unique<ThrowStatementNode>();
+    node->line = line;
+    node->column = col;
+    node->argument = parse_expression();
+    consume_semicolon("after a throw statement");
+    return node;
+}
+
+NodePtr Parser::parse_try_statement() {
+    int line = current_.line, col = current_.column;
+    advance();  // 'try'
+    NodePtr block = parse_block_statement();
+
+    NodePtr handler;
+    NodePtr finalizer;
+
+    if (current_.type == TokenType::Keyword && current_.lexeme == "catch") {
+        advance();
+        auto clause = std::make_unique<CatchClauseNode>();
+        clause->line = current_.line;
+        clause->column = current_.column;
+        if (match_punct("(")) {
+            if (current_.type != TokenType::Identifier) {
+                fail("expected a catch parameter name (destructuring is not supported yet)");
+            }
+            auto param = std::make_unique<IdentifierNode>();
+            param->name = current_.lexeme;
+            param->line = current_.line;
+            param->column = current_.column;
+            advance();
+            clause->param = std::move(param);
+            expect_punct(")", "closing ')' for a catch parameter");
+        }
+        clause->body = parse_block_statement();
+        handler = std::move(clause);
+    }
+
+    if (current_.type == TokenType::Keyword && current_.lexeme == "finally") {
+        advance();
+        finalizer = parse_block_statement();
+    }
+
+    if (!handler && !finalizer) {
+        fail("expected 'catch' or 'finally' after a try block");
+    }
+
+    auto node = std::make_unique<TryStatementNode>();
+    node->line = line;
+    node->column = col;
+    node->block = std::move(block);
+    node->handler = std::move(handler);
+    node->finalizer = std::move(finalizer);
+    return node;
+}
+
+NodePtr Parser::parse_switch_statement() {
+    int line = current_.line, col = current_.column;
+    advance();  // 'switch'
+    expect_punct("(", "'(' after 'switch'");
+    NodePtr discriminant = parse_expression();
+    expect_punct(")", "closing ')' for a switch discriminant");
+    expect_punct("{", "'{' to start a switch body");
+
+    auto node = std::make_unique<SwitchStatementNode>();
+    node->line = line;
+    node->column = col;
+    node->discriminant = std::move(discriminant);
+
+    bool seen_default = false;
+    while (!check_punct("}") && !at_end()) {
+        auto switch_case = std::make_unique<SwitchCaseNode>();
+        switch_case->line = current_.line;
+        switch_case->column = current_.column;
+
+        if (current_.type == TokenType::Keyword && current_.lexeme == "case") {
+            advance();
+            switch_case->test = parse_expression();
+        } else if (current_.type == TokenType::Keyword && current_.lexeme == "default") {
+            advance();
+            if (seen_default) fail("a switch may only have one 'default' clause");
+            seen_default = true;
+        } else {
+            fail("expected 'case' or 'default' in a switch body");
+            break;
+        }
+        expect_punct(":", "':' after a case/default label");
+
+        while (!check_punct("}") &&
+               !(current_.type == TokenType::Keyword && (current_.lexeme == "case" || current_.lexeme == "default")) &&
+               !at_end()) {
+            long before = token_count_;
+            switch_case->consequent.push_back(parse_statement());
+            if (token_count_ == before && !at_end()) advance();
+        }
+        node->cases.push_back(std::move(switch_case));
+    }
+    expect_punct("}", "closing '}' for a switch body");
+    return node;
 }
 
 }  // namespace archjs
