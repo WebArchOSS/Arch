@@ -5,12 +5,34 @@ on:
   pull_request:
 
 jobs:
-  lint:
+  cpp-lint:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
-      # Placeholder: wire up clang-format, clang-tidy, and Python/JS linters here.
-      - name: Run linters
-        run: echo "TODO: run clang-format, clang-tidy, ruff, eslint"
+      - name: Install clang-format and clang-tidy
+        run: sudo apt-get update && sudo apt-get install -y clang-format clang-tidy
+      - name: Check formatting
+        run: |
+          find engine tests -name '*.h' -o -name '*.cpp' | xargs clang-format --dry-run --Werror
+      - name: Configure (for compile_commands.json)
+        run: cmake -B build -S . -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+      - name: clang-tidy
+        run: |
+          find engine -name '*.cpp' | xargs clang-tidy -p build
+
+  python-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Install ruff
+        run: pip install ruff
+      - name: Run ruff
+        run: ruff check tools/
+
+  # No JavaScript tooling exists yet (tools/ only has Python so far), so
+  # there is nothing for eslint to check. Add an eslint job here once a
+  # .js file lands under tools/.

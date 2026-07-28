@@ -4,35 +4,65 @@ on:
   push:
   pull_request:
 
+# There is no distributable browser yet (see docs/ARCHITECTURE.md): only
+# the ArchJS engine library and its two CLI inspection tools, archjs_lex
+# and archjs_parse. Building signed Windows/macOS installers or DEB/RPM/
+# AppImage packages for an application that does not exist yet would just
+# be fabricated steps that produce nothing meaningful. Once platform/ has
+# a real UI wrapper to package, replace the archive steps below with real
+# packaging (see the signing setup already documented in this repo's
+# author-facing CI secrets notes) rather than adding to them piecemeal.
 jobs:
-  windows-installer:
+  windows-tools:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
-      # Placeholder: produce setup executables for each supported Windows era,
-      # signed with WINDOWS_CER_B64 / WINDOWS_CER_PASSWORD.
-      - name: Build installer
-        run: echo "TODO: package Windows installer"
+      - name: Build (Release)
+        run: python3 tools/run_tests.py --build-dir build --build-type Release
+      - name: Archive CLI tools
+        run: |
+          mkdir artifact
+          copy build\engine\js\archjs_lex.exe artifact\
+          copy build\engine\js\archjs_parse.exe artifact\
+      - uses: actions/upload-artifact@v4
+        with:
+          name: archjs-cli-windows
+          path: artifact/
 
-  macos-package:
+  macos-tools:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
-      # Placeholder: produce a DMG or PKG, signed with MAC_CER_B64 / MAC_CER_PASSWORD,
-      # then notarize with APPLE_ID_EMAIL / APPLE_ID_APP_PASSWORD / APPLE_TEAM_ID.
-      - name: Build package
-        run: echo "TODO: package macOS DMG or PKG"
+      - name: Build (Release)
+        run: python3 tools/run_tests.py --build-dir build --build-type Release
+      - name: Archive CLI tools
+        run: |
+          mkdir artifact
+          cp build/engine/js/archjs_lex artifact/
+          cp build/engine/js/archjs_parse artifact/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: archjs-cli-macos
+          path: artifact/
 
-  linux-package:
+  linux-tools:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
-      # Placeholder: produce DEB, RPM, or AppImage output.
-      - name: Build package
-        run: echo "TODO: package DEB, RPM, and AppImage"
+      - name: Build (Release)
+        run: python3 tools/run_tests.py --build-dir build --build-type Release
+      - name: Archive CLI tools
+        run: |
+          mkdir artifact
+          cp build/engine/js/archjs_lex artifact/
+          cp build/engine/js/archjs_parse artifact/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: archjs-cli-linux
+          path: artifact/

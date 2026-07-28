@@ -23,11 +23,22 @@ jobs:
           submodules: recursive
       # This is the only workflow permitted to publish official GitHub Releases.
       # Requires ARCH_RELEASE_TOKEN if cross-repository submodule access is needed.
-      - name: Collect build artifacts
-        run: echo "TODO: download artifacts from debug/release/installer workflows"
+      #
+      # Downloads the CLI tool archives produced by installer-build.yml for
+      # this same commit. There is nothing else to release yet; once
+      # platform/ produces real installers, download and attach those here
+      # too instead of just the three archjs-cli-* artifacts.
+      - name: Download CLI tool artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: archjs-cli-*
+          path: release-artifacts
+          github-token: ${{ secrets.ARCH_RELEASE_TOKEN }}
+          run-id: ${{ github.run_id }}
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.event.inputs.version }}
           prerelease: ${{ github.event.inputs.prerelease }}
           generate_release_notes: true
+          files: release-artifacts/**
