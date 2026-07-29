@@ -46,6 +46,9 @@ bool is_allowed_path_like(char c) {
     return is_unreserved(c) || extra.find(c) != std::string::npos;
 }
 
+// Deliberately just the universally-unreserved set: see EncodeSet::QueryParam.
+bool is_allowed_query_param(char c) { return is_unreserved(c); }
+
 std::string to_lower_copy(const std::string& s) {
     std::string out = s;
     std::transform(out.begin(), out.end(), out.begin(),
@@ -85,6 +88,29 @@ std::optional<int> Url::effective_port() const {
     return it->second;
 }
 
+std::string to_string(const Url& url) {
+    std::string out = url.scheme + ":";
+
+    bool has_authority = !url.host.empty();
+    if (has_authority) {
+        out += "//";
+        if (!url.username.empty() || !url.password.empty()) {
+            out += percent_encode(url.username, EncodeSet::UserInfo);
+            if (!url.password.empty()) {
+                out += ":" + percent_encode(url.password, EncodeSet::UserInfo);
+            }
+            out += "@";
+        }
+        out += url.host;
+        if (url.port) out += ":" + std::to_string(*url.port);
+    }
+
+    out += percent_encode(url.path, EncodeSet::PathLike);
+    if (url.query) out += "?" + *url.query;
+    if (url.fragment) out += "#" + *url.fragment;
+    return out;
+}
+
 std::string percent_decode(const std::string& input) {
     std::string out;
     out.reserve(input.size());
@@ -104,8 +130,13 @@ std::string percent_encode(const std::string& input, EncodeSet set) {
     std::string out;
     out.reserve(input.size());
     for (unsigned char c : input) {
-        bool allowed = (set == EncodeSet::UserInfo) ? is_allowed_userinfo(static_cast<char>(c))
-                                                      : is_allowed_path_like(static_cast<char>(c));
+        bool allowed;
+        switch (set) {
+            case EncodeSet::UserInfo: allowed = is_allowed_userinfo(static_cast<char>(c)); break;
+            case EncodeSet::QueryParam: allowed = is_allowed_query_param(static_cast<char>(c)); break;
+            case EncodeSet::PathLike:
+            default: allowed = is_allowed_path_like(static_cast<char>(c)); break;
+        }
         if (allowed) {
             out += static_cast<char>(c);
         } else {

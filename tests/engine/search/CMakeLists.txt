@@ -1,0 +1,3 @@
+add_executable(archsearch_query_tests query_tests.cpp)
+target_link_libraries(archsearch_query_tests PRIVATE arch_search arch_network arch_test_support)
+add_test(NAME archsearch_query_tests COMMAND archsearch_query_tests)

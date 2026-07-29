@@ -1,2 +1,5 @@
-add_library(arch_search STATIC placeholder.cpp)
-target_include_directories(arch_search PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+add_library(arch_search STATIC
+    src/query.cpp
+)
+target_include_directories(arch_search PUBLIC include)
+target_link_libraries(arch_search PUBLIC arch_network)

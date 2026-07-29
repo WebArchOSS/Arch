@@ -4,3 +4,4 @@ add_subdirectory(support)
 # and a corresponding test suite.
 add_subdirectory(engine/js)
 add_subdirectory(engine/network)
+add_subdirectory(engine/search)

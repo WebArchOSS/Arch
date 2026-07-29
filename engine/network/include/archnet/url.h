@@ -42,6 +42,14 @@ struct Url {
 //     well-formed addresses.
 bool parse_url(const std::string& input, Url& out, std::string& error);
 
+// Serializes a Url back into a URL string. For a Url produced by
+// parse_url, this round-trips to the original input exactly, as long as
+// that input didn't need any re-encoding to be well-formed (a path or
+// userinfo containing characters outside the relevant percent-encode set
+// gets re-encoded here, which is not always byte-for-byte identical to
+// however the original happened to encode the same characters).
+std::string to_string(const Url& url);
+
 // Percent-decodes a string (e.g. "%20" -> " "). Passes through any '%' not
 // followed by two hex digits unchanged, rather than treating it as an
 // error, matching how most real URL parsers handle malformed input found
@@ -54,8 +62,14 @@ std::string percent_decode(const std::string& input);
 // one "path-like" set and one "userinfo" set rather than the standard's
 // full collection of slightly different sets per component.
 enum class EncodeSet {
-    UserInfo,   // for the username/password component
-    PathLike,   // for path, query, and fragment
+    UserInfo,    // for the username/password component
+    PathLike,    // for path, query, and fragment as whole strings
+    QueryParam,  // for one query parameter's value when building a query
+                 // string from individual key/value pairs: escapes '&',
+                 // '=', and '+' too, since PathLike deliberately leaves
+                 // those unescaped and they are structurally significant
+                 // within a query string (an unescaped '&' in a value
+                 // would be misread as a new parameter).
 };
 
 std::string percent_encode(const std::string& input, EncodeSet set);

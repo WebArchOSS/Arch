@@ -142,11 +142,37 @@ void test_percent_encode_userinfo_vs_path_like_sets() {
     CHECK_EQ(percent_encode("a b", EncodeSet::PathLike), "a%20b");
 }
 
+void test_percent_encode_query_param_escapes_structural_characters() {
+    // Unlike PathLike, QueryParam must escape '&', '=', and '+': these are
+    // structurally significant inside a query string, so an unescaped one
+    // in a value would corrupt the query (e.g. searching for "AT&T").
+    CHECK_EQ(percent_encode("AT&T", EncodeSet::QueryParam), "AT%26T");
+    CHECK_EQ(percent_encode("a=b", EncodeSet::QueryParam), "a%3Db");
+    CHECK_EQ(percent_encode("a+b", EncodeSet::QueryParam), "a%2Bb");
+    CHECK_EQ(percent_encode("a b", EncodeSet::QueryParam), "a%20b");
+    CHECK_EQ(percent_encode("safe-chars_here.txt~1", EncodeSet::QueryParam), "safe-chars_here.txt~1");
+}
+
 void test_username_without_password() {
     Url url = parse_ok("ftp://anonymous@ftp.example.com/pub/file.txt");
     CHECK_EQ(url.username, "anonymous");
     CHECK(url.password.empty());
     CHECK_EQ(url.host, "ftp.example.com");
+}
+
+void test_to_string_round_trips_well_formed_urls() {
+    const char* examples[] = {
+        "https://user:pass@example.com:8443/a/b?x=1&y=2#frag",
+        "http://example.com/",
+        "https://example.com",
+        "mailto:a@b.com",
+        "ftp://anonymous@ftp.example.com/pub/file.txt",
+        "https://[::1]:9000/path",
+    };
+    for (const char* example : examples) {
+        Url url = parse_ok(example);
+        CHECK_EQ(archnet::to_string(url), std::string(example));
+    }
 }
 
 }  // namespace
@@ -169,7 +195,9 @@ int main() {
     RUN_TEST(test_unterminated_ipv6_literal_is_an_error);
     RUN_TEST(test_percent_decode_passes_through_malformed_sequences);
     RUN_TEST(test_percent_encode_userinfo_vs_path_like_sets);
+    RUN_TEST(test_percent_encode_query_param_escapes_structural_characters);
     RUN_TEST(test_username_without_password);
+    RUN_TEST(test_to_string_round_trips_well_formed_urls);
 
     int failures = archtest::failure_count();
     if (failures == 0) {

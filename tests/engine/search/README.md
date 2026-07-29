@@ -1,5 +1,5 @@
 # tests/engine/search
 
-Unit tests for ArchSearch.
+`query_tests.cpp`: basic query URL construction, percent-encoding of spaces and of structurally-significant characters (`&`, `=`, `+`) in the query text, every optional parameter (market, count, offset, safe search) appearing in the right order when set, an empty-query error case, and full URL serialization via `engine/network`'s `to_string`.
 
-This directory is a structural placeholder. No implementation yet; see docs/ARCHITECTURE.md.
+Run directly after building, or via `ctest` from the build directory.
