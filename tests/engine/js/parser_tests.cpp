@@ -323,7 +323,7 @@ int main() {
     RUN_TEST(test_syntax_error_reports_message_and_position);
     RUN_TEST(test_unclosed_paren_is_an_error);
 
-    int failures = archjs::testing::failure_count();
+    int failures = archtest::failure_count();
     if (failures == 0) {
         std::fprintf(stderr, "All tests passed.\n");
         return 0;

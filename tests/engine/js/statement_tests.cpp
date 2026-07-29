@@ -354,7 +354,7 @@ int main() {
     RUN_TEST(test_empty_statement);
     RUN_TEST(test_malformed_input_terminates_without_hanging);
 
-    int failures = archjs::testing::failure_count();
+    int failures = archtest::failure_count();
     if (failures == 0) {
         std::fprintf(stderr, "All tests passed.\n");
         return 0;

@@ -1,0 +1,7 @@
+add_executable(archnet_url_tests url_tests.cpp)
+target_link_libraries(archnet_url_tests PRIVATE arch_network arch_test_support)
+add_test(NAME archnet_url_tests COMMAND archnet_url_tests)
+
+add_executable(archnet_http_message_tests http_message_tests.cpp)
+target_link_libraries(archnet_http_message_tests PRIVATE arch_network arch_test_support)
+add_test(NAME archnet_http_message_tests COMMAND archnet_http_message_tests)

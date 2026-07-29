@@ -9,7 +9,7 @@
 #include <cstdio>
 #include <string>
 
-namespace archjs::testing {
+namespace archtest {
 
 inline int& failure_count() {
     static int count = 0;
@@ -21,12 +21,12 @@ inline void report_failure(const char* file, int line, const std::string& messag
     failure_count()++;
 }
 
-}  // namespace archjs::testing
+}  // namespace archtest
 
 #define CHECK(cond)                                                          \
     do {                                                                     \
         if (!(cond)) {                                                      \
-            archjs::testing::report_failure(__FILE__, __LINE__, #cond);      \
+            archtest::report_failure(__FILE__, __LINE__, #cond);      \
         }                                                                    \
     } while (0)
 
@@ -36,7 +36,7 @@ inline void report_failure(const char* file, int line, const std::string& messag
         auto expected_value = (expected);                                   \
         if (!(actual_value == expected_value)) {                            \
             std::string message = #actual " == " #expected;                 \
-            archjs::testing::report_failure(__FILE__, __LINE__, message);    \
+            archtest::report_failure(__FILE__, __LINE__, message);    \
         }                                                                    \
     } while (0)
 
@@ -50,7 +50,7 @@ inline void report_failure(const char* file, int line, const std::string& messag
         auto expected_value = (expected);                                   \
         if (!(actual_value == expected_value)) {                            \
             std::string message = #actual " == " #expected " (required)";   \
-            archjs::testing::report_failure(__FILE__, __LINE__, message);    \
+            archtest::report_failure(__FILE__, __LINE__, message);    \
             return;                                                         \
         }                                                                    \
     } while (0)

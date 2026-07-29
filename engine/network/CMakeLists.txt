@@ -1,2 +1,5 @@
-add_library(arch_network STATIC placeholder.cpp)
-target_include_directories(arch_network PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+add_library(arch_network STATIC
+    src/url.cpp
+    src/http_message.cpp
+)
+target_include_directories(arch_network PUBLIC include)

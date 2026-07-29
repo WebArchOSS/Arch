@@ -451,7 +451,7 @@ int main() {
     RUN_TEST(test_small_real_snippet);
     RUN_TEST(test_snippet_with_regex_and_division_mixed);
 
-    int failures = archjs::testing::failure_count();
+    int failures = archtest::failure_count();
     if (failures == 0) {
         std::fprintf(stderr, "All tests passed.\n");
         return 0;
