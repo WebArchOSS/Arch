@@ -1,0 +1,3 @@
+add_executable(archrender_display_list_tests display_list_tests.cpp)
+target_link_libraries(archrender_display_list_tests PRIVATE arch_renderer arch_test_support)
+add_test(NAME archrender_display_list_tests COMMAND archrender_display_list_tests)
