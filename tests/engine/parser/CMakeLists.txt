@@ -1,0 +1,3 @@
+add_executable(archhtml_tokenizer_tests tokenizer_tests.cpp)
+target_link_libraries(archhtml_tokenizer_tests PRIVATE arch_parser arch_test_support)
+add_test(NAME archhtml_tokenizer_tests COMMAND archhtml_tokenizer_tests)
