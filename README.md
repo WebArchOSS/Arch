@@ -1,5 +1,7 @@
 # Project Arch
 
+<img src="branding/arch-wordmark.svg" alt="Project Arch" width="360">
+
 Project Arch is a multi-platform web browser built entirely from scratch: core engine, JavaScript runtime, rendering pipeline, and networking stack, distributed as fully open source software. It avoids native OS WebViews wherever technically possible, keeping full internal control over the document lifecycle.
 
 Please refer to our smaller README in the docs folder to easily navigate the project documentation.
@@ -15,11 +17,11 @@ Please refer to our smaller README in the docs folder to easily navigate the pro
 
 This is a single monorepo. The engine, renderer, networking stack, and platform UI wrappers are versioned together so that changes to shared interfaces land in one atomic commit.
 
-- `engine/` — core engine, parser, renderer backends, networking, ArchJS, ArchSearch
-- `platform/` — per-OS UI wrappers (Windows, Linux, macOS, iOS, Android, BSD)
-- `tools/` — build configuration, CI scripts, testing utilities
-- `third_party/` — external libraries, imported as git submodules
-- `docs/` — full project documentation
+- `engine/`: core engine, parser, renderer backends, networking, ArchJS, ArchSearch
+- `platform/`: per-OS UI wrappers (Windows, Linux, macOS, iOS, Android, BSD)
+- `tools/`: build configuration, CI scripts, testing utilities
+- `third_party/`: external libraries, imported as git submodules
+- `docs/`: full project documentation
 
 ## Status
 
