@@ -1,5 +1,3 @@
 # tests/engine/core
 
-Unit tests for engine/core.
-
-This directory is a structural placeholder. No implementation yet; see docs/ARCHITECTURE.md.
+Empty for the same reason `engine/core` itself is still a placeholder: there's nothing to test yet. See `engine/core/README.md` for exactly what it's waiting on (DOM tree construction, a CSS parser, and a layout algorithm, none of which exist yet either).

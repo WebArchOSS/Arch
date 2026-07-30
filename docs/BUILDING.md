@@ -1,6 +1,6 @@
 # Building Project Arch
 
-The root CMake configuration exists and configures cleanly today, but every engine module currently builds a placeholder static library from a single empty source file. There is nothing user-facing to run yet. Per-platform toolchain integration below is provisional and will be updated as the real UI wrappers land.
+The root CMake configuration exists and configures cleanly today. `engine/js`, `engine/network`, `engine/search`, `engine/parser`, and `engine/renderer`'s top-level display list are real, tested libraries with real CLI tools (`archjs_lex`, `archjs_parse`, `archhtml_tokenize`); `engine/core` and the GPU-specific renderer backends (`gl/`, `vulkan/`, `metal/`, `d3d/`) still build placeholder static libraries from a single empty source file, since each is blocked on something concrete (see their READMEs). There is still no distributable browser: no UI, no DOM tree construction, no CSS, no layout, and no JS evaluator yet, only the pieces listed above. Per-platform toolchain integration below is provisional and will be updated as the real UI wrappers land.
 
 ## Common prerequisites
 
