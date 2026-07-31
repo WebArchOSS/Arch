@@ -14,5 +14,34 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
+
+      # Linux needs its GUI toolkit and graphics API dev headers installed
+      # before configure/build can succeed once platform/linux and
+      # engine/renderer/gl|vulkan have real source in them. mesa-vulkan-
+      # drivers and the base Mesa GL packages provide lavapipe and
+      # llvmpipe, software implementations of Vulkan and OpenGL: since
+      # ubuntu-latest runners have no real GPU, those are what actually
+      # answer at runtime, letting render output be checked for
+      # correctness (real pixels back), not just compiled.
+      #
+      # Windows and macOS need no equivalent step here: windows-latest
+      # ships a full Windows SDK already, and WARP (a software Direct3D
+      # rasterizer built into Windows itself since Windows 7, explicitly
+      # positioned by Microsoft for CI use) needs no separate install,
+      # just code that requests the WARP adapter rather than a hardware
+      # one. macos-latest ships Xcode command line tools (AppKit, Metal)
+      # already.
+      - name: Install Linux GUI and graphics dependencies
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libgtk-3-dev \
+            libgl-dev \
+            libvulkan-dev \
+            mesa-vulkan-drivers \
+            vulkan-tools \
+            mesa-utils
+
       - name: Build and run tests
         run: python3 tools/run_tests.py --build-dir build --build-type Debug

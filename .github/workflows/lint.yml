@@ -11,8 +11,15 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
-      - name: Install clang-format and clang-tidy
-        run: sudo apt-get update && sudo apt-get install -y clang-format clang-tidy
+      - name: Install clang-format, clang-tidy, and Linux GUI/graphics dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            clang-format \
+            clang-tidy \
+            libgtk-3-dev \
+            libgl-dev \
+            libvulkan-dev
       - name: Check formatting
         run: |
           find engine tests -name '*.h' -o -name '*.cpp' | xargs clang-format --dry-run --Werror

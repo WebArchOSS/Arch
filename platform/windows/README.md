@@ -11,3 +11,5 @@ Windows UI wrapper, covering Windows 10/11 and the Windows 7 through 8.1 legacy 
 ## Why this is still a placeholder
 
 Writing and, more importantly, verifying real Win32 UI code needs an actual Windows machine (or at least a Windows CI runner) with the Windows SDK installed. This was built in a sandboxed Linux container with none of that and no network access to obtain it, so anything written here couldn't be compiled or run, only typed out and hoped for. That's not a bar this project holds other pieces to, so it doesn't hold this one to it either.
+
+Unlike the Linux side, no CI workflow changes are needed here first: GitHub's `windows-latest` runners already ship a full Windows SDK, and WARP (Windows' built-in software Direct3D rasterizer, explicitly positioned by Microsoft for CI use) needs no separate install either, just code that requests it. What's missing is the code itself, and this repository actually existing on GitHub for the already-configured `debug-build.yml`/`release-build.yml` to run against.

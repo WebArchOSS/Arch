@@ -11,3 +11,5 @@ macOS UI wrapper, written in Objective-C or Objective-C++.
 ## Why this is still a placeholder
 
 AppKit and Metal both need a real Mac to write against meaningfully and an Xcode toolchain to compile and run anything against them; this was built in a sandboxed Linux container with neither, and no network access to obtain either. Untestable, unrunnable Objective-C++ typed out on faith wouldn't be a real contribution here.
+
+No CI workflow changes are needed here first, unlike the Linux side: GitHub's `macos-latest` runners already ship Xcode command line tools, and are real Apple Silicon hardware with a real (if modest) GPU, so Metal rendering specifically could be checked for genuinely correct output there, not just a successful compile. What's missing is the code itself, and this repository actually existing on GitHub for `debug-build.yml`/`release-build.yml` to run against.
