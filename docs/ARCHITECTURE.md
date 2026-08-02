@@ -2,7 +2,23 @@
 
 ## Repository model
 
-Project Arch is a single monorepo. A from-scratch browser needs tight coupling between the JavaScript engine, the rendering pipeline, and the networking stack, so keeping them in one repository lets an interface change land in one atomic commit across engine, renderer, and platform wrappers, rather than coordinating multiple submodule updates. Third-party libraries are the only thing brought in as submodules, tracked in `.gitmodules`.
+Project Arch is a hybrid: a main repository (this one) that pulls in each original, from-scratch-built component as its own repository via a git submodule, rather than a single monorepo containing everything.
+
+**Submodules, one per original component:**
+
+| Path | Repository | Namespace |
+| --- | --- | --- |
+| `engine/js` | [ArchJS](https://github.com/WebArchOSS/ArchJS) | `archjs` |
+| `engine/network` | [ArchNet](https://github.com/WebArchOSS/ArchNet) | `archnet` |
+| `engine/search` | [ArchSearch](https://github.com/WebArchOSS/ArchSearch) | `archsearch` |
+| `engine/parser` | [ArchHTML](https://github.com/WebArchOSS/ArchHTML) | `archhtml` |
+| `engine/renderer` | [ArchRender](https://github.com/WebArchOSS/ArchRender) | `archrender` |
+
+Each is independently buildable and independently tested (its own `CMakeLists.txt`, its own `tests/`, its own CI), and each keeps its own commit history, issues, and pull requests separate from Arch's. ArchSearch is the one exception with a dependency on another original component (ArchNet, for its `Url` type): it vendors ArchNet as its own nested submodule for standalone builds, guarded by CMake's `if(NOT TARGET arch_network)` so the same code builds cleanly both on its own and as a sibling submodule inside Arch, without ever defining `arch_network` twice. See ArchSearch's own README for the details.
+
+**What stays directly in this repository:** `engine/core` (no real code yet: see its README for why splitting it out now would be premature), `platform/` (each platform wrapper's own SDK dependency makes a separate repo less valuable at this stage), and everything that isn't engine code at all: `docs/`, `tools/`, `resources/`, `branding/`, and true third-party libraries (tracked the same way, via `.gitmodules`).
+
+**Why split originals out at all, given the tight coupling between them:** an interface change that spans, say, ArchNet and ArchSearch now means a pull request in each of those repos plus a submodule-pointer bump in Arch, rather than one atomic commit here. That's a real cost, accepted deliberately in exchange for each original component being independently versioned, independently reusable, and independently developed, rather than only ever existing bundled inside this specific browser.
 
 ## Language matrix
 
@@ -44,15 +60,19 @@ The default search routing layer, under `engine/search/`. It presents its own fr
 ```
 CMakeLists.txt  root build entry point (engine + tests only)
 VERSION         current version string
+.gitmodules     submodule declarations: originals (ArchJS, ArchNet,
+                ArchSearch, ArchHTML, ArchRender) and, eventually, real
+                third-party dependencies
 
 engine/
   CMakeLists.txt
-  core/       glue between subsystems
-  parser/     HTML and CSS parsing
-  renderer/   CMakeLists.txt, gl/, vulkan/, metal/, d3d/ backends
-  network/    networking stack
-  js/         ArchJS
-  search/     ArchSearch
+  core/       glue between subsystems (no real code yet, not a submodule)
+  parser/     ArchHTML submodule: HTML tokenizer
+  renderer/   ArchRender submodule: CMakeLists.txt, display list,
+              gl/, vulkan/, metal/, d3d/ backends
+  network/    ArchNet submodule: URL and HTTP/1.1 message parsing
+  js/         ArchJS submodule: lexer, expression and statement parser
+  search/     ArchSearch submodule: Bing query URL construction
 
 platform/
   windows/ linux/ macos/ ios/ android/ bsd/
@@ -60,15 +80,20 @@ platform/
 
 tests/
   CMakeLists.txt
-  engine/     unit tests, one directory per engine module above
-  integration/  cross-subsystem tests
+  support/      shared minimal test harness, also vendored into each
+                submodule for its own standalone testing
+  engine/core/  still empty; nothing to test until engine/core has code
+  integration/  cross-subsystem tests (not yet written)
 
 resources/    shared cross-platform assets (icons, ArchSearch front-end templates)
+branding/     the project logo, every variant and format
 tools/        build configuration, CI scripts, test tooling
-third_party/  submodules for external libraries
+third_party/  submodules for true external libraries
 docs/         project documentation
 ```
 
-Every leaf module under `engine/` other than `engine/js`, `engine/network`, `engine/search`, and `engine/parser` currently builds a placeholder static library from a single empty translation unit, purely so `cmake -B build -S .` configures cleanly today, with one exception at a non-leaf level: `engine/renderer` itself now has a real, tested backend-agnostic display list, while its `gl/`, `vulkan/`, `metal/`, and `d3d/` subdirectories remain placeholders, since those genuinely need a GPU, a display server, and platform SDKs this sandboxed environment doesn't have (see `engine/renderer/README.md`). `engine/js` has a real, tested lexer and a parser covering both expressions and statements; `engine/network` has real, tested URL and HTTP/1.1 message parsing (no actual transport yet; see `engine/network/README.md` for why); `engine/search` has a real, tested Bing query URL builder on top of it; `engine/parser` has a real, tested HTML tokenizer (no tree construction or CSS parsing yet). Each remaining placeholder is meant to be deleted the moment real source files land in that module.
+Note what's absent from `tests/`: no `tests/engine/js`, `tests/engine/network`, `tests/engine/search`, or `tests/engine/parser` directories. Each of those submodules carries its own `tests/` internally and registers its tests automatically once `engine/CMakeLists.txt`'s `add_subdirectory` calls pull that submodule in; there's no need for a parallel entry at the top level for something a submodule already owns.
 
-This document will grow as each subsystem moves from placeholder to implementation.
+`engine/core` is still a placeholder static library from a single empty translation unit, purely so `cmake -B build -S .` configures cleanly today; see its README for exactly what it's blocked on. Every other `engine/` entry is a submodule with real, tested code, except that `engine/renderer`'s own `gl/`, `vulkan/`, `metal/`, and `d3d/` subdirectories (inside the ArchRender submodule) remain placeholders themselves, for reasons specific to each: see `engine/renderer/README.md`.
+
+This document will grow as each subsystem moves from placeholder to implementation, and as engine/core eventually earns its own submodule split the same way the others did.

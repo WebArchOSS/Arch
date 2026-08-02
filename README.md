@@ -15,13 +15,16 @@ Please refer to our smaller README in the docs folder to easily navigate the pro
 
 ## Repository layout
 
-This is a single monorepo. The engine, renderer, networking stack, and platform UI wrappers are versioned together so that changes to shared interfaces land in one atomic commit.
+This repository pulls in each original, from-scratch-built component as its own separately versioned submodule, rather than keeping everything in one monorepo. See `docs/ARCHITECTURE.md` for the full reasoning and the table of which repository lives at which path.
 
-- `engine/`: core engine, parser, renderer backends, networking, ArchJS, ArchSearch
+- `engine/`: `core` (no real code yet, stays here), plus four original components each imported as a submodule: `js` (ArchJS), `network` (ArchNet), `search` (ArchSearch), `parser` (ArchHTML), `renderer` (ArchRender)
 - `platform/`: per-OS UI wrappers (Windows, Linux, macOS, iOS, Android, BSD)
 - `tools/`: build configuration, CI scripts, testing utilities
-- `third_party/`: external libraries, imported as git submodules
+- `branding/`: the project logo, every variant and format
+- `third_party/`: true external libraries, imported as git submodules
 - `docs/`: full project documentation
+
+After cloning, run `git submodule update --init --recursive` to fetch everything; see `docs/BUILDING.md`.
 
 ## Status
 

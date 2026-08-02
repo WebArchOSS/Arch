@@ -2,7 +2,11 @@
 
 ## Before you start
 
-Project Arch uses a single monorepo. If a change touches a shared interface between the engine, the renderer, and the networking stack, update all affected components in one pull request so the build stays atomic.
+Project Arch is a main repository plus five submodules, one per original component: ArchJS, ArchNet, ArchSearch, ArchHTML, ArchRender. Where you open a pull request depends on what you're changing:
+
+- Changing behavior inside one original component (its lexer, its parser, its URL handling, whatever): open the PR in that component's own repository (e.g. a JS parser fix goes to ArchJS, not here).
+- Changing an interface *between* two original components (say, something ArchSearch expects from ArchNet): that needs a PR in each affected component's repository, plus a follow-up PR here bumping the submodule pointer(s) to the new commits once those land. There's no single atomic commit that covers both sides the way there would be in a plain monorepo; see `docs/ARCHITECTURE.md` for why that trade-off was made deliberately.
+- Changing `engine/core`, `platform/`, or anything not inside a submodule: that's a normal PR directly in this repository.
 
 ## Code standards
 
@@ -25,4 +29,4 @@ Use the bug report or feature request template under `.github/ISSUE_TEMPLATE/`.
 
 ## Submodules
 
-External libraries are added under `third_party/` as git submodules, tracked in `.gitmodules`. Proprietary Arch components are never added as submodules.
+Two kinds live under `.gitmodules`: each original Arch component (see "Before you start" above) and true third-party libraries under `third_party/`. After cloning, run `git submodule update --init --recursive` to fetch everything (this also pulls ArchSearch's own nested dependency on ArchNet; see ArchSearch's README). To pull in someone else's updates to a submodule rather than push your own, `git submodule update --remote <path>` followed by a commit here that bumps the pointer is the usual flow.

@@ -1,2 +1,0 @@
-add_library(arch_renderer_vulkan STATIC placeholder.cpp)
-target_include_directories(arch_renderer_vulkan PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

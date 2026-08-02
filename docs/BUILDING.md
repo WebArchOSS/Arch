@@ -1,13 +1,13 @@
 # Building Project Arch
 
-The root CMake configuration exists and configures cleanly today. `engine/js`, `engine/network`, `engine/search`, `engine/parser`, and `engine/renderer`'s top-level display list are real, tested libraries with real CLI tools (`archjs_lex`, `archjs_parse`, `archhtml_tokenize`); `engine/core` and the GPU-specific renderer backends (`gl/`, `vulkan/`, `metal/`, `d3d/`) still build placeholder static libraries from a single empty source file, since each is blocked on something concrete (see their READMEs). There is still no distributable browser: no UI, no DOM tree construction, no CSS, no layout, and no JS evaluator yet, only the pieces listed above. Per-platform toolchain integration below is provisional and will be updated as the real UI wrappers land.
+The root CMake configuration exists and configures cleanly today. `engine/js`, `engine/network`, `engine/search`, `engine/parser`, and `engine/renderer` are each a separate submodule (ArchJS, ArchNet, ArchSearch, ArchHTML, ArchRender; see `docs/ARCHITECTURE.md`) with real, tested code and, for the first four, real CLI tools (`archjs_lex`, `archjs_parse`, `archhtml_tokenize`). `engine/core` and the GPU-specific renderer backends inside ArchRender (`gl/`, `vulkan/`, `metal/`, `d3d/`) still build placeholder static libraries from a single empty source file, since each is blocked on something concrete (see their READMEs). There is still no distributable browser: no UI, no DOM tree construction, no CSS, no layout, and no JS evaluator yet, only the pieces listed above. Per-platform toolchain integration below is provisional and will be updated as the real UI wrappers land.
 
 ## Common prerequisites
 
 - CMake
 - A C++ toolchain (see per-platform notes below)
 - Python 3, for build scripts and CI tooling
-- Git, with submodules initialized: `git submodule update --init --recursive`
+- Git, with submodules initialized: `git submodule update --init --recursive` (this fetches ArchJS, ArchNet, ArchSearch, ArchHTML, and ArchRender, plus ArchSearch's own nested dependency on ArchNet, and any real third-party libraries under `third_party/`)
 
 ## Windows
 

@@ -30,6 +30,34 @@ def find_repo_root(start: Path) -> Path:
     )
 
 
+def ensure_submodules(repo_root: Path, skip: bool) -> None:
+    """Initializes git submodules if any expected one looks empty.
+
+    An uninitialized submodule is just an empty directory, which makes
+    `add_subdirectory(engine/js)` (etc.) fail with a confusing "no
+    CMakeLists.txt" error rather than an obvious "you forgot to init
+    submodules" one. Checking for engine/js/CMakeLists.txt specifically
+    catches that case before CMake ever gets a chance to be confusing
+    about it.
+    """
+    if skip:
+        return
+    marker = repo_root / "engine" / "js" / "CMakeLists.txt"
+    if marker.is_file():
+        return
+    if shutil.which("git") is None:
+        raise SystemExit(
+            "git was not found on PATH, and engine/js looks uninitialized "
+            "(no CMakeLists.txt in it). Install git or pass --no-submodules "
+            "if you've arranged for the submodule content some other way."
+        )
+    run_step(
+        "Initialize submodules",
+        ["git", "submodule", "update", "--init", "--recursive"],
+        cwd=repo_root,
+    )
+
+
 def run_step(description: str, command: list[str], cwd: Path) -> None:
     print(f"\n=== {description} ===")
     print(f"$ {' '.join(command)}")
@@ -58,6 +86,11 @@ def main() -> int:
         action="store_true",
         help="Remove the build directory before configuring",
     )
+    parser.add_argument(
+        "--no-submodules",
+        action="store_true",
+        help="Skip automatic 'git submodule update --init --recursive'",
+    )
     args = parser.parse_args()
 
     repo_root = find_repo_root(Path(__file__).parent)
@@ -69,6 +102,8 @@ def main() -> int:
         raise SystemExit(
             "cmake was not found on PATH. Install CMake first; see docs/BUILDING.md."
         )
+
+    ensure_submodules(repo_root, skip=args.no_submodules)
 
     if args.clean and build_dir.exists():
         print(f"Removing existing build directory: {build_dir}")

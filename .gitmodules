@@ -1,3 +1,24 @@
-# Third-party libraries are imported here as submodules.
-# Proprietary Arch components (engine, renderer, ArchJS, ArchSearch,
-# platform wrappers) stay in this monorepo and are never listed here.
+# Two kinds of submodules live here:
+#   - Original Arch components with their own repository: ArchJS
+#     (engine/js), ArchNet (engine/network), ArchSearch (engine/search),
+#     ArchHTML (engine/parser), ArchRender (engine/renderer). Each is
+#     independently buildable and tested; see docs/ARCHITECTURE.md for
+#     why these specifically are split out and engine/core isn't (yet).
+#   - True third-party external libraries, added here as they're needed.
+# Platform wrappers (platform/) and engine/core stay directly in this
+# monorepo for now; see their own READMEs for why.
+[submodule "engine/js"]
+	path = engine/js
+	url = /home/claude/split/ArchJS
+[submodule "engine/network"]
+	path = engine/network
+	url = /home/claude/split/ArchNet
+[submodule "engine/search"]
+	path = engine/search
+	url = /home/claude/split/ArchSearch
+[submodule "engine/parser"]
+	path = engine/parser
+	url = /home/claude/split/ArchHTML
+[submodule "engine/renderer"]
+	path = engine/renderer
+	url = /home/claude/split/ArchRender

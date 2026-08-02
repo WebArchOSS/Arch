@@ -1,9 +1,10 @@
 add_subdirectory(support)
 
-# Test targets are added here as each engine module gains real source files
-# and a corresponding test suite.
-add_subdirectory(engine/js)
-add_subdirectory(engine/network)
-add_subdirectory(engine/search)
-add_subdirectory(engine/parser)
-add_subdirectory(engine/renderer)
+# engine/js, engine/network, engine/search, engine/parser, and
+# engine/renderer no longer have entries here: each is now a submodule
+# (ArchJS, ArchNet, ArchSearch, ArchHTML, ArchRender respectively) with
+# its own tests/ directory and its own CMakeLists.txt, which registers
+# its tests automatically once engine/CMakeLists.txt's add_subdirectory
+# calls pull each submodule in. tests/support remains here for future
+# cross-subsystem integration tests (see tests/integration/), which
+# don't belong inside any single submodule.

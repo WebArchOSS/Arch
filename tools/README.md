@@ -12,7 +12,7 @@ python3 tools/run_tests.py --build-dir build --build-type Release
 python3 tools/run_tests.py --clean
 ```
 
-Requires CMake on PATH; see `docs/BUILDING.md`. This is what `debug-build.yml`, `release-build.yml`, and `installer-build.yml` all call in CI, so local runs match CI exactly.
+Requires CMake on PATH; see `docs/BUILDING.md`. Also runs `git submodule update --init --recursive` automatically if `engine/js` looks uninitialized (pass `--no-submodules` to skip that). This is what `debug-build.yml`, `release-build.yml`, and `installer-build.yml` all call in CI, so local runs match CI exactly.
 
 ## Linting
 
