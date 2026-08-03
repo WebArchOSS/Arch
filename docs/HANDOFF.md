@@ -1,31 +1,43 @@
 # Handoff: pushing this to real GitHub repositories
 
-Six repositories total: this one (Arch) plus five submodules (ArchJS, ArchNet, ArchSearch, ArchHTML, ArchRender). Right now every remote and every submodule URL points at placeholders under a `WebArchOSS` GitHub org. If that isn't your actual org or username, you'll need to adjust; every step below says exactly where.
+Six repositories total: this one (Arch) plus five submodules (ArchJS, ArchNet, ArchSearch, ArchHTML, ArchRender). Each already has real, working git history: built, compiled, and tested standalone before being wired together, then verified again as a whole. You're pushing what already works, not setting anything up from scratch.
 
-Each of the six already has real, working git history (not just files): built, compiled, and tested standalone before being wired together, then verified again as a whole. You're pushing what already works, not setting anything up from scratch.
+No remotes are pre-configured (deliberately: GitHub Desktop's one-click "Publish repository" only appears on a repo with no remote yet, so nothing gets in its way).
 
-## 1. Create six empty repositories on GitHub
+## Using GitHub Desktop
 
-`Arch`, `ArchJS`, `ArchNet`, `ArchSearch`, `ArchHTML`, `ArchRender`. Create each **empty**: no README, no license, no `.gitignore` from GitHub's UI. Each repo you've been handed already has all of that; letting GitHub add its own would just create a conflicting initial commit.
+For each of the six folders:
 
-## 2. Push the five components first, ArchNet before ArchSearch
+1. **File > Add Local Repository**, point it at the folder.
+2. Click **Publish repository**. Uncheck "Keep this code private" if you want it public, pick the account/org, and it creates the GitHub repo and pushes in one step.
 
-Each is a complete, independent repository. From inside each unzipped folder:
+That's the whole workflow for five of the six. The order you do them in matters, though:
+
+## Push order (this is the part that avoids CI failures)
+
+Every repo's CI checks out its submodules recursively. If a repo's CI runs before whatever it depends on exists on GitHub yet, that checkout step fails, not because anything is wrong with the code, just bad timing.
+
+1. **ArchNet** first. Nothing depends on anything, so this is always safe.
+2. **ArchJS**, **ArchHTML**, **ArchRender**, in any order. None of these three depend on anything either.
+3. **ArchSearch**. Its CI pulls in a nested copy of ArchNet (`deps/archnet`), so publish this only after ArchNet already exists on GitHub.
+4. **Arch** last. Its CI pulls in all five of the above as submodules, so publish this only after all five already exist.
+
+If you publish out of order anyway: nothing is broken permanently. The affected CI run just fails once; re-run it from the repository's Actions tab once the dependency exists, or push any small follow-up commit to retrigger it.
+
+## One step that needs a terminal, not just GitHub Desktop
+
+Each submodule's URL (in `.gitmodules`, both here and nested inside ArchSearch) is currently a placeholder: `https://github.com/WebArchOSS/<Name>.git`. If you publish under that exact org, everything already lines up and you can skip this section entirely. If you publish under your own username or a different org instead, the submodule references need to point there too:
 
 ```
-cd ArchJS
-git push -u origin main
+cd Arch
+# edit .gitmodules: change each of the five URLs to your actual account
+git submodule sync --recursive
+git add .gitmodules
+git commit -m "Point submodules at their real URLs"
+git push
 ```
 
-If your GitHub org or username isn't `WebArchOSS`, do this first in each folder instead:
-```
-git remote set-url origin https://github.com/<you>/ArchJS.git
-git push -u origin main
-```
-
-Repeat for `ArchNet`, `ArchHTML`, `ArchRender`, and `ArchSearch`, but push **ArchNet before ArchSearch**: ArchSearch's own nested submodule (`deps/archnet`) points at ArchNet's repository, and pushing order doesn't matter for git itself, but you'll want ArchNet to actually exist on GitHub before you try to verify ArchSearch's submodule resolves correctly in step 4.
-
-**If your org/username differs from `WebArchOSS`**, ArchSearch also needs its nested submodule pointed at the right place:
+Same idea for ArchSearch's nested reference to ArchNet, if that one also needs correcting:
 ```
 cd ArchSearch
 git submodule set-url deps/archnet https://github.com/<you>/ArchNet.git
@@ -34,32 +46,18 @@ git commit -m "Point deps/archnet at the real ArchNet URL"
 git push
 ```
 
-## 3. Push Arch
+GitHub Desktop doesn't have a button for `git submodule sync`, which is the one command above that actually matters (editing `.gitmodules` itself is just editing a text file, which Desktop handles fine as a normal commit). A terminal, used just for that one command, is the simplest way through this specific step.
 
-```
-cd Arch
-git push -u origin main
-```
+## Verify it actually works end to end
 
-**If your org/username differs from `WebArchOSS`**, update all five URLs in `.gitmodules` first, then:
-```
-git submodule sync --recursive
-git add .gitmodules
-git commit -m "Point submodules at their real URLs"
-git remote set-url origin https://github.com/<you>/Arch.git
-git push -u origin main
-```
-
-## 4. Verify it actually works end to end
-
-Clone Arch fresh, somewhere else entirely, the way a new contributor would:
+Once everything's pushed, clone Arch fresh somewhere else, the way a new contributor would:
 ```
 git clone --recurse-submodules https://github.com/<you>/Arch.git Arch-verify
 cd Arch-verify
 python3 tools/run_tests.py
 ```
-If `engine/js`, `engine/network`, `engine/search`, `engine/parser`, and `engine/renderer` all have real files in them (not empty directories) and the test suite runs, every submodule resolved correctly. If any directory is empty, its submodule URL doesn't match where you actually pushed it; double check `.gitmodules` and re-run `git submodule sync --recursive` there.
+If `engine/js`, `engine/network`, `engine/search`, `engine/parser`, and `engine/renderer` all have real files in them (not empty directories) and the test suite runs, everything resolved correctly.
 
-## Why not just hand you one zip that already works
+## Why not just hand you something that already works end to end
 
-Because none of this could be verified without a real GitHub repository existing somewhere, and this sandbox has no network access to create one. Everything up through "does the combined tree actually compile and pass all 188 tests" was verified locally, repeatedly, using local filesystem paths standing in for what will become real GitHub URLs. The only thing left untested is the GitHub-specific mechanics themselves (auth, remote resolution, a truly fresh clone), which is exactly what step 4 above checks.
+Because none of this could be verified without a real GitHub repository existing somewhere, and this sandbox has no network access to create one. Everything up through "does the combined tree actually compile and pass all 188 tests" was verified locally, repeatedly, using local filesystem paths standing in for what will become real GitHub URLs. The only thing left untested is the GitHub-specific mechanics themselves, which is exactly what the verification step above checks.
