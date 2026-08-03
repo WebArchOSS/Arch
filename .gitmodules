@@ -9,16 +9,16 @@
 # monorepo for now; see their own READMEs for why.
 [submodule "engine/js"]
 	path = engine/js
-	url = /home/claude/split/ArchJS
+	url = https://github.com/WebArchOSS/ArchJS.git
 [submodule "engine/network"]
 	path = engine/network
-	url = /home/claude/split/ArchNet
+	url = https://github.com/WebArchOSS/ArchNet.git
 [submodule "engine/search"]
 	path = engine/search
-	url = /home/claude/split/ArchSearch
+	url = https://github.com/WebArchOSS/ArchSearch.git
 [submodule "engine/parser"]
 	path = engine/parser
-	url = /home/claude/split/ArchHTML
+	url = https://github.com/WebArchOSS/ArchHTML.git
 [submodule "engine/renderer"]
 	path = engine/renderer
-	url = /home/claude/split/ArchRender
+	url = https://github.com/WebArchOSS/ArchRender.git

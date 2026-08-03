@@ -13,3 +13,4 @@ This is the navigation hub for all Project Arch documentation.
 - [USAGE.md](USAGE.md): user guide for browser features
 - [BUILDING.md](BUILDING.md): compilation instructions per platform
 - [../branding/](../branding/): the project logo, in every format and variant
+- [HANDOFF.md](HANDOFF.md): step-by-step instructions for pushing this repo and its five submodules to real GitHub repositories
