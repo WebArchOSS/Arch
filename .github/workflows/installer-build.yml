@@ -26,7 +26,7 @@ jobs:
           mkdir artifact
           copy build\engine\js\archjs_lex.exe artifact\
           copy build\engine\js\archjs_parse.exe artifact\
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: archjs-cli-windows
           path: artifact/
@@ -44,7 +44,7 @@ jobs:
           mkdir artifact
           cp build/engine/js/archjs_lex artifact/
           cp build/engine/js/archjs_parse artifact/
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: archjs-cli-macos
           path: artifact/
@@ -62,7 +62,7 @@ jobs:
           mkdir artifact
           cp build/engine/js/archjs_lex artifact/
           cp build/engine/js/archjs_parse artifact/
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: archjs-cli-linux
           path: artifact/
