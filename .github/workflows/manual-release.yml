@@ -29,7 +29,7 @@ jobs:
       # platform/ produces real installers, download and attach those here
       # too instead of just the three archjs-cli-* artifacts.
       - name: Download CLI tool artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: archjs-cli-*
           path: release-artifacts
