@@ -12,7 +12,7 @@ jobs:
         # Extend with one entry per target platform as build jobs come online.
         platform: [windows, linux, macos, ios, android]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           submodules: recursive
       - uses: github/codeql-action/init@v3
